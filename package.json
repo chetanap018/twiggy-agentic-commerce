@@ -1,0 +1,51 @@
+{
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "dependencies": {
+    "argon2": "^0.45.3",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/supertest": "^7.2.1",
+    "concurrently": "^10.1.0",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^4.1.12"
+  },
+  "scripts": {
+    "dev": "concurrently -k \"node --watch --import tsx apps/server/src/server.ts\" \"next dev apps/web --webpack\"",
+    "build": "tsc && next build apps/web --webpack",
+    "start": "node dist/apps/server/src/server.js",
+    "lint": "eslint apps packages tests",
+    "typecheck": "tsc --noEmit && tsc -p apps/web --noEmit",
+    "test": "vitest run tests/unit.test.ts",
+    "test:integration": "vitest run tests/integration.test.ts --testTimeout=30000 --hookTimeout=30000",
+    "data:validate": "node --import tsx packages/db/validate.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:up": ".local-postgres/runtime/bin/pg_ctl -D .local-postgres/data status || .local-postgres/runtime/bin/pg_ctl -D .local-postgres/data -l .local-postgres/server.log start",
+    "db:down": ".local-postgres/runtime/bin/pg_ctl -D .local-postgres/data stop -m fast",
+    "db:migrate": "node --import tsx packages/db/run.ts migrate",
+    "db:seed": "node --import tsx packages/db/run.ts seed"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "@twiggy/db",
+  "private": true,
+  "type": "module"
+}

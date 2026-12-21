@@ -1,0 +1,8 @@
+data/raw
+**/.next
+**/next-env.d.ts
+dist
+pnpm-lock.yaml
+packages/db/migrations
+
+.local-postgres
