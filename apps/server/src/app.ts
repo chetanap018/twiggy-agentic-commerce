@@ -1,3 +1,5 @@
+import { commerce } from "./commerce/routes.js";
+import { Failure } from "./commerce/policies.js";
 import express, { type Response, type ErrorRequestHandler } from "express";
 import { randomUUID } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
@@ -63,7 +65,7 @@ app.use((req, res, next) => {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Credentials": "true",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
-      "Access-Control-Allow-Methods": "GET, POST, PATCH",
+      "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE",
     });
   }
   if (req.method === "OPTIONS") {
@@ -198,9 +200,22 @@ for (const path of [
     res.json(detail ? result.items[0] : result);
   });
 }
+app.use("/api", commerce(origin));
 app.use((_, res) => fail(res, 404, "NOT_FOUND"));
 const errors: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) return next(err);
+  if (err instanceof Failure) {
+    res
+      .status(err.status)
+      .json({
+        error: {
+          code: err.code,
+          details: err.details,
+          request_id: res.locals.id,
+        },
+      });
+    return;
+  }
   if (err instanceof z.ZodError || err.status === 400)
     return fail(res, 400, "INVALID_INPUT");
   if (err.status === 415) return fail(res, 415, "JSON_REQUIRED");
