@@ -13,3 +13,11 @@ Codex inspected the source, Git state and SQL, compared the local competition fi
 The user configured the Neon pooled connection and authorized the catalogue upload. Codex configured the direct endpoint privately, applied the migrations and seeded the two catalogue tables. It kept integration tests on a dedicated local PostgreSQL database.
 
 For the authorized Day 1 release, Codex checked Git isolation and the public repository, reviewed the files for private content and ran lint, type checking, 8 unit tests, 17 integration tests and the production build. All local checks passed. A separate read-only Neon query matched the 15 application tables and confirmed 120 restaurants and 3,000 dishes without reseeding. No AI provider was integrated and no competition metrics were generated.
+
+## Day 2
+
+Codex inspected the Day 1 implementation, drafted the commerce services, contracts, migration, HTTP adapters, tests and documentation, then ran local checks. It verified the migration on isolated PostgreSQL before applying it to development Neon. The subsequent pre-commit review is recorded below. The application uses no AI model for these decisions. No MCP, conversation or competition evaluation was run.
+
+### Independent pre-commit review
+
+Codex reviewed the actual transactions, schema, tests and Git candidates. It aligned cancellation and simulator timestamps, sorted seed writes, enriched budget errors and strengthened PostgreSQL regression assertions. The initial expanded HTTP run hit the loopback rate limit. The final test-only configuration passed 12 unit and 29 integration cases on the local toolchain, with both fresh and upgrade database runs. Neon verification was read-only. No remote CI, MCP or agent tests ran.

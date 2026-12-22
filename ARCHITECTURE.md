@@ -47,7 +47,7 @@ Registration atomically inserts account, profile and session after Argon2id hash
 
 Search scans the ordered catalogue join for this bounded dataset. A dish must pass saved and requested diets, both allergen lists and every other filter before restaurant deduplication and pagination. This trades throughput for easily audited semantics. Push filtering into SQL if the dataset grows. No raw descriptions leave the projection. is_open controls availability and open_hours is informational.
 
-Haversine uses Earth radius 6371 km. Travel is ceil(km × 60 / 25) minutes plus dish prep. Future same-restaurant items prepare in parallel using maximum prep. This ignores roads and traffic. Profiles start at the following reference points, also used for anonymous estimates in each restaurant city. An address alone does not geocode. Supply coordinates together. Profile changes lock the row. A new city or changed address resets missing coordinates to that city’s reference point. Sending the same city preserves a custom location. Moving the coordinates or changing city clears an old address unless the request also supplies one. The server validates geographic ranges but cannot verify street or municipal boundaries.
+Haversine uses Earth radius 6371 km. Travel is ceil(km × 60 / 25) minutes plus dish prep. Current same-restaurant items prepare in parallel using maximum prep. This ignores roads and traffic. Profiles start at the following reference points, also used for anonymous estimates in each restaurant city. An address alone does not geocode. Supply coordinates together. Profile changes lock the row. A new city or changed address resets missing coordinates to that city’s reference point. Sending the same city preserves a custom location. Moving the coordinates or changing city clears an old address unless the request also supplies one. The server validates geographic ranges but cannot verify street or municipal boundaries.
 
 |City|Latitude|Longitude|
 |---|---:|---:|
@@ -70,32 +70,6 @@ The composite keys link (cart, owner, restaurant) to a preview and (preview, own
 
 Cart lines and messages use cascade deletion with their parent. Other references normally block deletion. Day 2 must restrict insertion of new order lines, enforce the exact snapshot contents and consent, compare live versions and totals, reject stale or invalid previews, and serialize cancellation and simulator transitions. No database check alone proves human approval. Unique events prevent duplicate statuses, not illegal transition order. Never send the server an owner ID to select a different user's data.
 
-## Planned checkout
+## Day 2 checkout
 
-One active cart per user, one restaurant per cart. Ask before switching. Reject closed venues on add and checkout. Compute quantities × authoritative integer prices. Explicit caps always bind. Exceeding the default requires separate scoped human approval or alternatives.
-
-```mermaid
-sequenceDiagram
- participant H as Human
- participant C as Client
- participant S as Commerce
- participant DB as PostgreSQL
- C->>S: preview_order
- S->>DB: Persist digest, identity, cart and profile versions, snapshot and expiry
- S-->>C: Random five-minute ID and preview
- C->>H: Show items, address and total
- H->>C: Fresh explicit approval
- opt Above ₹2000
- C->>H: Separately reconfirm identical snapshot
- H->>C: Extra approval
- end
- C->>S: place_order with confirmation_id
- S->>DB: Lock and revalidate, consume and insert atomically
- S-->>C: Order ID
-```
-
-Lock profile, cart, confirmation, restaurant and sorted dishes in consistent order. Reject wrong owner, stale versions, expiry, replay, invalidation, changed address or prices, unsafe contents or inadequate approval. Commit order, immutable line snapshots, first event and cart closure together. Unique confirmation_id prevents duplicate orders. Preview possession cannot prove consent. External clients must obtain human approval and the service needs a trusted approval channel independent of model arguments.
-
-Use an injectable clock and persisted placed_at for PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Lock each order, emit unique transitions, stop on CANCELLED or DELIVERED and resume after restart. Stream persisted events over SSE.
-
-Genie will clarify missing references, track cart edits, invalidate stale approvals and expose placement only after a subsequent human turn. Bound calls, retries and timeouts. Tool results cannot change permissions. Record readable summaries without private reasoning. Evaluate fresh users with scripted approvals, adversarial races, safety and clarification assertions, latency percentiles, tool counts, provider errors, token usage and cost where available. Optional later work includes Hinglish, voice, group ordering, weather and preference memory.
+See the [commerce decision record](docs/DAY2.md) for transaction boundaries, diagrams and API contracts. The profile lock serializes each owner's cart writes. Placement locks the matching confirmation before rebuilding the cart and checking wall-clock expiry. Order reads reconcile persisted events under an order lock. No background worker runs.

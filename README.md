@@ -2,7 +2,11 @@
 
 India AI Open 2026 · Round 2 · AI Engineer Build track
 
-Day 1 provides a TypeScript commerce API for catalogue discovery across six Indian cities. The minimal Next.js page links to the live JSON catalogue. Ordering, MCP tools, Genie chat, deployment and agent evaluations are planned.
+Day 1 provides a TypeScript commerce API for catalogue discovery across six Indian cities. The minimal Next.js page links to the live JSON catalogue. [Day 2 ordering and tracking](docs/DAY2.md) are available through REST. Apply migration 0002 with `pnpm db:migrate` on an existing Day 1 setup. MCP tools, Genie chat, deployment and agent evaluations are planned.
+
+## Day 2 release
+
+The project has 27 REST endpoints and a local suite of 41 tests (12 unit and 29 PostgreSQL integration cases). Tracking reconciles elapsed transitions on access. External clients must obtain consent before placement. Above ₹2,000 a separate browser-session approval with the configured origin is required. Bearer-only users cannot grant that approval. See the [review and future MCP handoff](docs/REVIEW.md#independent-day-2-review).
 
 ## Verified Day 1 scope
 
@@ -131,6 +135,6 @@ node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>console.log("Aut
 curl -sS -H @- "$base/search?diet=veg&max_price=350&max_eta=60&is_open=true&limit=2"
 ```
 
-Lists return items, total, page and limit. Query keys include city, cuisine, restaurant_name, dish_name, q (substring across names and cuisine), diet, jain_friendly, allergens (comma-separated exclusions), max_price, min_rating (restaurant for grouped results, dish otherwise), spice_level (0–5), max_eta, is_open, page (1–10000) and limit (1–100). Closed venues remain browsable. Prices and budgets are integer rupees. Search price is per unit. Default budget is ₹500 and will apply at checkout. The catalogue only reports listed allergens. It cannot guarantee medical safety.
+Lists return items, total, page and limit. Query keys include city, cuisine, restaurant_name, dish_name, q (substring across names and cuisine), diet, jain_friendly, allergens (comma-separated exclusions), max_price, min_rating (restaurant for grouped results, dish otherwise), spice_level (0–5), max_eta, is_open, page (1–10000) and limit (1–100). Closed venues remain browsable. Prices and budgets are integer rupees. Search price is per unit. Default budget is ₹500 and applies at checkout. The catalogue only reports listed allergens. It cannot guarantee medical safety.
 
 Errors use `{"error":{"code":"INVALID_INPUT","request_id":"..."}}`. Look up X-Request-ID in server logs. Health checks process liveness only.

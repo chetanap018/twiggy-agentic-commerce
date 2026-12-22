@@ -7,6 +7,9 @@ import { centers, city, diet } from "../packages/contracts/index.js";
 
 const { pool, close } = await isolatedDatabase();
 afterAll(close);
+// Synthetic shoppers share one loopback IP in this suite.
+vi.stubEnv("RATE_LIMIT", "1000");
+afterAll(() => vi.unstubAllEnvs());
 const { app } = await import("../apps/server/src/app.js");
 const { seed } = await import("../packages/db/seed.js");
 const { revoke, authenticateBearer } = await import("../packages/db/auth.js");
@@ -472,4 +475,575 @@ test("interactive transactions hold a row lock until rollback", async () => {
       )
     ).rowCount,
   ).toBe(1);
+});
+
+const bowl = { dish_id: "D9001", quantity: 1 };
+async function shopper(input: object = { ...p, budget: 5000 }) {
+  const auth = "Bearer " + (await issue(input));
+  const uid: string = (await api.get("/api/profile").set("Authorization", auth))
+    .body.user_id;
+  const post = (path: string, body: object = {}) =>
+    api
+      .post("/api/" + path)
+      .set("Authorization", auth)
+      .send(body);
+  const get = (path: string) =>
+    api.get("/api/" + path).set("Authorization", auth);
+  const add = (body: object = bowl) => post("cart/items", body);
+  const preview = async () => ({
+    confirmation_id: String(
+      (await post("orders/preview").expect(200)).body.confirmation_id,
+    ),
+  });
+  const place = (body: object) => post("orders/place", body);
+  const set = (quantity: number) =>
+    api
+      .patch("/api/cart/items/D9001")
+      .set("Authorization", auth)
+      .send({ quantity });
+  return { uid, auth, post, get, add, preview, place, set };
+}
+const code =
+  (name: string) =>
+  ({ body }: request.Response) => {
+    expect(body.error?.code).toBe(name);
+  };
+test("cart writes serialize, retain limits and recover after catalogue changes", async () => {
+  const a = await shopper(),
+    b = await shopper();
+  await a.post("orders/preview").expect(code("CART_EMPTY"));
+  for (const fields of [
+    { price: 1 },
+    { user_id: b.uid },
+    { quantity: 0 },
+    { restrictions: { allergens: ["dust"] } },
+  ])
+    await a.add({ ...bowl, ...fields }).expect(400);
+  await a.add({ ...bowl, dish_id: "D9999" }).expect(404);
+  await Promise.all([a.add().expect(200), a.add().expect(200)]);
+  await Promise.all([a.add().expect(200), a.add().expect(200)]);
+  expect((await a.get("cart")).body.total).toBe(1200);
+  expect((await b.get("cart")).body.cart_id).toBeNull();
+  await b.set(2).expect(404);
+  const first = await a.preview();
+  await a.set(1).expect(200);
+  await a.place(first).expect(code("CONFIRMATION_INVALIDATED"));
+  const second = await a.preview();
+  const swap = { ...bowl, old_dish_id: bowl.dish_id, dish_id: "D9003" };
+  await a.post("cart/replace", swap).expect(code("DIET_VIOLATION"));
+  expect((await a.get("cart")).body.total).toBe(300);
+  await a.post("cart/replace", { ...swap, dish_id: "D9004" }).expect(200);
+  await a.place(second).expect(code("CONFIRMATION_INVALIDATED"));
+  await a
+    .add({ ...bowl, dish_id: "D9005" })
+    .expect(code("CART_RESTAURANT_CONFLICT"));
+  await pool.query(
+    "update restaurants set is_open=true,city='Bengaluru' where id='R902'",
+  );
+  try {
+    const old = (await a.get("cart")).body.cart_id;
+    await a.preview();
+    const switched = await a
+      .post("cart/switch", { ...bowl, dish_id: "D9005" })
+      .expect(200);
+    expect(switched.body.cart_id).not.toBe(old);
+    expect(switched.body.restaurant_id).toBe("R902");
+  } finally {
+    await seed(fixture);
+  }
+  await api
+    .delete("/api/cart/items/D9005")
+    .set("Authorization", a.auth)
+    .send({})
+    .expect(200);
+  expect((await a.get("cart")).body.items).toEqual([]);
+  await a
+    .add({ ...bowl, restrictions: { budget: 599, allergens: ["Milk"] } })
+    .expect(200);
+  await a.set(2).expect(code("BUDGET_EXCEEDED"));
+  await a.add({ ...bowl, dish_id: "D9004" }).expect(code("ALLERGEN_CONFLICT"));
+  await a.post("cart/clear").expect(200);
+  expect((await a.get("cart")).body.total).toBe(0);
+});
+test("catalogue instructions never override profile, city, availability or saved budget", async () => {
+  for (const [diet, allergens, dish_id, error] of [
+    ["veg", [], "D9003", "DIET_VIOLATION"],
+    ["jain", [], "D9004", "DIET_VIOLATION"],
+    ["eggetarian", [], "D9003", "DIET_VIOLATION"],
+    ["nonveg", ["egg"], "D9002", "ALLERGEN_CONFLICT"],
+    ["nonveg", ["peanut"], "D9002", "ALLERGEN_CONFLICT"],
+    ["nonveg", ["soy", "egg"], "D9002", "ALLERGEN_CONFLICT"],
+    ["veg", [], "D9005", "RESTAURANT_CLOSED"],
+  ] as const) {
+    const a = await shopper({ ...p, diet, allergens });
+    await a
+      .add({ dish_id, quantity: 1, restrictions: { diet: "nonveg" } })
+      .expect(code(error));
+  }
+  await (
+    await shopper({ ...p, city: "Pune" })
+  )
+    .add()
+    .expect(code("WRONG_CITY"));
+  await (
+    await shopper(p)
+  )
+    .add({ ...bowl, quantity: 2 })
+    .expect(code("BUDGET_EXCEEDED"));
+  const a = await shopper({ ...p, diet: "nonveg" });
+  await a.add({ ...bowl, restrictions: { diet: "veg" } }).expect(200);
+  await a.add({ ...bowl, dish_id: "D9003" }).expect(code("DIET_VIOLATION"));
+});
+test("preview binds owner, profile, open venue, catalogue facts and price", async () => {
+  const a = await shopper(),
+    b = await shopper();
+  await a.add().expect(200);
+  const key = await a.preview();
+  expect(key.confirmation_id).toHaveLength(43);
+  expect((await a.get("orders")).body.items).toEqual([]);
+  const saved = await pool.query(
+    "select confirmation_token_digest from order_confirmations where user_id=$1",
+    [a.uid],
+  );
+  expect(saved.rows[0].confirmation_token_digest === key.confirmation_id).toBe(
+    false,
+  );
+  await a.place({}).expect(400);
+  await a.place({ confirmation_id: "x".repeat(43) }).expect(404);
+  await b.place(key).expect(404);
+  for (const [query, error] of [
+    ["update dishes set price=301 where id='D9001'", "PRICE_CHANGED"],
+    [
+      "update restaurants set is_open=false where id='R901'",
+      "RESTAURANT_CLOSED",
+    ],
+    [
+      "update dishes set allergens='{peanut}' where id='D9001'",
+      "ALLERGEN_CONFLICT",
+    ],
+  ]) {
+    try {
+      await pool.query(query);
+      await a.place(key).expect(code(error));
+    } finally {
+      await seed(fixture);
+    }
+  }
+  const { updateProfile } = await import("../packages/db/auth.js");
+  await updateProfile(a.uid, { budget: 700 });
+  await a.place(key).expect(code("PROFILE_CHANGED"));
+});
+test("extra consent requires an independent web session, exact origin and unchanged preview", async () => {
+  const a = await shopper();
+  await a.add({ ...bowl, quantity: 7 }).expect(200);
+  const key = await a.preview();
+  await a
+    .place({ ...key, confirmed: true, extra_confirmation: true })
+    .expect(400);
+  await a.place(key).expect(code("EXTRA_CONFIRMATION_REQUIRED"));
+  await a.post("orders/approve-extra", key).expect(403);
+  const web = request.agent(app);
+  await web
+    .post("/api/auth/register")
+    .send({ ...p, ...account(), budget: 3000 })
+    .expect(201);
+  await web
+    .post("/api/cart/items")
+    .send({ ...bowl, quantity: 7 })
+    .expect(200);
+  await web
+    .post("/api/orders/preview")
+    .send({})
+    .expect(code("ADDRESS_REQUIRED"));
+  await web
+    .patch("/api/profile")
+    .send({ address: "Synthetic test location" })
+    .expect(200);
+  const origin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+  const approve = (input: object) =>
+    web.post("/api/orders/approve-extra").set("Origin", origin).send(input);
+  await approve(key).expect(404);
+  const stale = {
+    confirmation_id: (
+      await web.post("/api/orders/preview").send({}).expect(200)
+    ).body.confirmation_id,
+  };
+  await web.patch("/api/cart/items/D9001").send({ quantity: 8 }).expect(200);
+  await approve(stale).expect(code("CONFIRMATION_INVALIDATED"));
+  const body = {
+    confirmation_id: (
+      await web.post("/api/orders/preview").send({}).expect(200)
+    ).body.confirmation_id,
+  };
+  const { createHash } = await import("node:crypto");
+  const digest = (id: string) => createHash("sha256").update(id).digest("hex");
+  const expired = { confirmation_id: "z".repeat(43) };
+  await pool.query(
+    `insert into order_confirmations(user_id,cart_id,restaurant_id,cart_version,profile_version,confirmation_token_digest,order_snapshot,total,requires_extra_confirmation,created_at,expires_at)
+    select user_id,cart_id,restaurant_id,cart_version,profile_version,$2,order_snapshot,total,true,now()-interval '5 minutes',now() from order_confirmations where confirmation_token_digest=$1`,
+    [digest(body.confirmation_id), digest(expired.confirmation_id)],
+  );
+  await approve(expired).expect(code("CONFIRMATION_EXPIRED"));
+  await web.post("/api/orders/approve-extra").send(body).expect(403);
+  await web
+    .post("/api/orders/approve-extra")
+    .set("Origin", process.env.WEB_ORIGIN ?? "http://localhost:3000")
+    .send(body)
+    .expect(200);
+  await approve(body).expect(code("INVALID_APPROVAL"));
+  await web.post("/api/orders/place").send(body).expect(200);
+  await approve(body).expect(code("CONFIRMATION_ALREADY_USED"));
+});
+test("same and sibling previews have exactly one winner and immutable history", async () => {
+  for (const sibling of [false, true]) {
+    const a = await shopper(),
+      other = await shopper();
+    await a.add().expect(200);
+    const key = await a.preview(),
+      second = sibling ? await a.preview() : key;
+    const blocker = await pool.connect();
+    const pair = await (async () => {
+      try {
+        await blocker.query("begin");
+        await blocker.query(
+          "select user_id from user_profiles where user_id=$1 for update",
+          [a.uid],
+        );
+        const pending = Promise.all([a.place(key), a.place(second)]);
+        let waiting = 0;
+        for (let i = 0; i < 100 && waiting < 2; i++) {
+          await blocker.query("select pg_sleep(0.01)");
+          await blocker.query("select pg_stat_clear_snapshot()");
+          const result = await blocker.query(`with recursive waiters(pid) as (
+         select pg_backend_pid() union select a.pid from pg_stat_activity a join waiters w on w.pid=any(pg_blocking_pids(a.pid)))
+         select count(*)::int as n from waiters where pid<>pg_backend_pid()`);
+          waiting = result.rows[0].n;
+        }
+        await blocker.query("commit");
+        const responses = await pending;
+        expect(waiting).toBeGreaterThanOrEqual(2);
+        return responses;
+      } finally {
+        await blocker.query("rollback");
+        blocker.release();
+      }
+    })();
+    expect(pair.map((r) => r.status).sort()).toEqual([200, 409]);
+    const id: string = pair.find((r) => r.status === 200)?.body.order_id;
+    await a.place(key).expect(409);
+    await expect(
+      pool.query("update orders set step_ms=1 where id=$1", [id]),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      pool.query("update order_items set unit_price=1 where order_id=$1", [id]),
+    ).rejects.toMatchObject({ code: "23514" });
+    const path = "orders/" + id;
+    await other.get(path + "/track").expect(404);
+    await other.post(path + "/cancel").expect(404);
+    await expect(
+      pool.query(
+        "update orders set estimated_delivery_minutes=99 where id=$1",
+        [id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    try {
+      await pool.query("update dishes set price=400 where id='D9001'");
+      const history = (await a.get("orders")).body.items;
+      expect(history).toHaveLength(1);
+      expect(history[0]).toMatchObject({
+        total: 300,
+        items: [{ unit_price: 300 }],
+        status: "PLACED",
+      });
+    } finally {
+      await seed(fixture);
+    }
+    const { trackOrder } =
+      await import("../apps/server/src/commerce/orders.js");
+    const advance = () =>
+      trackOrder(a.uid, id, false, new Date(Date.now() + 100000));
+    if (sibling) {
+      await a.post(path + "/cancel").expect(200);
+      expect((await advance()).history.map((h) => h.status)).toEqual([
+        "PLACED",
+        "CANCELLED",
+      ]);
+    } else {
+      await Promise.all([advance(), advance()]);
+      expect(
+        (await a.get(path + "/track")).body.history.map(
+          (h: { status: string }) => h.status,
+        ),
+      ).toEqual([
+        "PLACED",
+        "ACCEPTED",
+        "PREPARING",
+        "OUT_FOR_DELIVERY",
+        "DELIVERED",
+      ]);
+      await a.post(path + "/cancel").expect(409);
+    }
+  }
+});
+
+test("wall clock expires during a real profile lock wait", async () => {
+  const a = await shopper();
+  await a.add().expect(200);
+  await a.preview();
+  await expect(
+    pool.query(
+      "update order_confirmations set consumed_at=expires_at where user_id=$1",
+      [a.uid],
+    ),
+  ).rejects.toMatchObject({ code: "23514", constraint: "preview_versions" });
+  const id = "x".repeat(42) + "a";
+  const { createHash } = await import("node:crypto");
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(
+      "select user_id from user_profiles where user_id=$1 for update",
+      [a.uid],
+    );
+    await pool.query(
+      `insert into order_confirmations(user_id,cart_id,restaurant_id,cart_version,profile_version,confirmation_token_digest,order_snapshot,total,requires_extra_confirmation,expires_at)
+ select user_id,cart_id,restaurant_id,cart_version,profile_version,$2,order_snapshot,total,false,clock_timestamp()+interval '1 second' from order_confirmations where user_id=$1`,
+      [a.uid, createHash("sha256").update(id).digest("hex")],
+    );
+    const pending = a
+      .place({ confirmation_id: id })
+      .then((r) => r.body.error?.code);
+    let blocked = false;
+    for (let i = 0; i < 70 && !blocked; i++) {
+      await client.query("select pg_sleep(0.01)");
+      await client.query("select pg_stat_clear_snapshot()");
+      blocked = (
+        await client.query(
+          "select exists(select from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid)) and xact_start<(select min(expires_at) from order_confirmations where user_id=$1)) as waiting",
+          [a.uid],
+        )
+      ).rows[0].waiting;
+    }
+    await client.query("select pg_sleep(1.05)");
+    await client.query("commit");
+    expect(await pending).toBe("CONFIRMATION_EXPIRED");
+    expect(blocked).toBe(true);
+    expect((await a.get("orders")).body.items).toEqual([]);
+  } finally {
+    await client.query("rollback");
+    client.release();
+  }
+});
+test("event failure rolls back consumption, items and order, same credential retries", async () => {
+  const a = await shopper();
+  await a.add().expect(200);
+  const key = await a.preview();
+  await pool.query(
+    "alter table order_status_events add constraint simulated_failure check (status <> 'PLACED') not valid",
+  );
+  try {
+    await a.place(key).expect(500);
+  } finally {
+    await pool.query(
+      "alter table order_status_events drop constraint simulated_failure",
+    );
+  }
+  expect(
+    (await pool.query("select id from orders where user_id=$1", [a.uid]))
+      .rowCount,
+  ).toBe(0);
+  expect(
+    (
+      await pool.query(
+        "select e.id from order_status_events e left join orders o on o.id=e.order_id where o.id is null or o.user_id=$1",
+        [a.uid],
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect(
+    (
+      await pool.query(
+        "select i.id from order_items i left join orders o on o.id=i.order_id where o.id is null or o.user_id=$1",
+        [a.uid],
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect((await a.get("cart")).body.total).toBe(300);
+  const facts = () =>
+    pool.query(
+      `select c.status, f.consumed_at is not null as consumed, count(i.id)::int as items from carts c join order_confirmations f on f.cart_id=c.id left join orders o on o.confirmation_id=f.id left join order_items i on i.order_id=o.id where c.user_id=$1 group by c.status,f.consumed_at`,
+      [a.uid],
+    );
+  expect((await facts()).rows).toEqual([
+    { status: "active", consumed: false, items: 0 },
+  ]);
+  await a.place(key).expect(200);
+  expect((await facts()).rows).toEqual([
+    { status: "submitted", consumed: true, items: 1 },
+  ]);
+});
+test("profile and quantity changes serialize with placement, cancellation races catch-up", async () => {
+  const { updateProfile } = await import("../packages/db/auth.js");
+  const { trackOrder } = await import("../apps/server/src/commerce/orders.js");
+  for (const profile of [true, false]) {
+    const a = await shopper();
+    await a.add().expect(200);
+    const key = await a.preview();
+    const [placed, changed] = await Promise.all([
+      a.place(key),
+      profile
+        ? updateProfile(a.uid, { budget: 200 }).then(() => 200)
+        : a.set(2).then((r) => r.status),
+    ]);
+    if (placed.status === 200) {
+      expect(changed).toBe(profile ? 200 : 404);
+      expect(placed.body.total).toBe(300);
+    } else {
+      expect(changed).toBe(200);
+      expect(placed.body.error.code).toBe(
+        profile ? "PROFILE_CHANGED" : "CONFIRMATION_INVALIDATED",
+      );
+      expect((await a.get("orders")).body.items).toEqual([]);
+    }
+  }
+  const a = await shopper();
+  await a.add().expect(200);
+  const id: string = (await a.place(await a.preview()).expect(200)).body
+    .order_id;
+  const path = "orders/" + id;
+  const [cancel] = await Promise.all([
+    a.post(path + "/cancel"),
+    trackOrder(a.uid, id, false, new Date(Date.now() + 100000)),
+  ]);
+  expect([200, 409]).toContain(cancel.status);
+  expect((await a.get(path)).body.status).toBe(
+    cancel.status === 200 ? "CANCELLED" : "DELIVERED",
+  );
+});
+
+test("failed switches preserve pending previews and later requests cannot dilute rules", async () => {
+  const a = await shopper({
+    ...p,
+    diet: "nonveg",
+    allergens: [],
+    budget: 4000,
+  });
+  await a
+    .add({
+      ...bowl,
+      restrictions: { diet: "veg", allergens: ["Milk"], budget: 600 },
+    })
+    .expect(200);
+  const before = (await a.get("cart")).body;
+  const key = await a.preview();
+  await a
+    .post("cart/switch", { dish_id: "D9005", quantity: 1 })
+    .expect(code("RESTAURANT_CLOSED"));
+  for (const field of [
+    { restaurant_id: "R902" },
+    { approved: true },
+    { user_id: randomUUID() },
+    { unit_price: 1 },
+  ])
+    await a
+      .post("cart/replace", { ...bowl, old_dish_id: "D9001", ...field })
+      .expect(400);
+  expect((await a.get("cart")).body).toEqual(before);
+  const weak = { diet: "nonveg", allergens: [], budget: 5000 };
+  const updated = (await a.add({ ...bowl, restrictions: weak }).expect(200))
+    .body;
+  expect(updated.cart_version).toBe(before.cart_version + 1);
+  expect(updated.effective_budget).toBe(600);
+  expect(updated.restrictions.allergens).toContain("dairy");
+  await a.place(key).expect(code("CONFIRMATION_INVALIDATED"));
+  await a.add({ ...bowl, restrictions: weak }).expect(code("BUDGET_EXCEEDED"));
+  await a
+    .add({ dish_id: "D9003", quantity: 1, restrictions: weak })
+    .expect(code("DIET_VIOLATION"));
+  await a
+    .add({ dish_id: "D9004", quantity: 1, restrictions: weak })
+    .expect(code("ALLERGEN_CONFLICT"));
+});
+test("2001 rupees needs separate approval even with sufficient budget", async () => {
+  try {
+    await pool.query("update dishes set price=2001 where id='D9001'");
+    const a = await shopper();
+    await a.add().expect(200);
+    const key = await a.preview();
+    await a.place(key).expect(code("EXTRA_CONFIRMATION_REQUIRED"));
+    const limited = await shopper({ ...p, budget: 2000 });
+    const error = (await limited.add().expect(422)).body.error;
+    expect(error.details).toMatchObject({
+      over_budget: 1,
+      requires_extra_confirmation: true,
+    });
+  } finally {
+    await seed(fixture);
+  }
+});
+test("checkout waits for an in-flight price change and rejects the stale total", async () => {
+  const a = await shopper();
+  await a.add().expect(200);
+  const key = await a.preview();
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query("update dishes set price=310 where id='D9001'");
+    const pending = a.place(key).then((r) => r.body.error?.code);
+    let waiting = false;
+    for (let n = 0; n < 100 && !waiting; n++) {
+      await client.query("select pg_sleep(0.01), pg_stat_clear_snapshot()");
+      waiting = (
+        await client.query(
+          "select exists(select from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid))) as waiting",
+        )
+      ).rows[0].waiting;
+    }
+    await client.query("commit");
+    expect(await pending).toBe("PRICE_CHANGED");
+    expect(waiting).toBe(true);
+    expect((await a.get("orders")).body.items).toEqual([]);
+  } finally {
+    await client.query("rollback");
+    client.release();
+    await seed(fixture);
+  }
+});
+test("canonical multiline preview, independent approval boundary and restart from persisted schedule", async () => {
+  const a = await shopper();
+  await a.add({ dish_id: "D9004", quantity: 4 }).expect(200);
+  await a.add({ ...bowl, quantity: 2 }).expect(200);
+  const preview = (await a.post("orders/preview").expect(200)).body;
+  expect(preview.cart.items.map((l: { dish_id: string }) => l.dish_id)).toEqual(
+    ["D9001", "D9004"],
+  );
+  expect(preview.total).toBe(2000);
+  expect(preview.requires_extra_confirmation).toBe(false);
+  const id: string = (
+    await a.place({ confirmation_id: preview.confirmation_id }).expect(200)
+  ).body.order_id;
+  const result = await pool.query(
+    "select placed_at,step_ms from orders where id=$1",
+    [id],
+  );
+  const { placed_at, step_ms } = result.rows[0];
+  vi.resetModules();
+  const { trackOrder } = await import("../apps/server/src/commerce/orders.js");
+  const { pool: restarted } = await import("../packages/db/client.js");
+  try {
+    const resumed = await trackOrder(
+      a.uid,
+      id,
+      false,
+      new Date(placed_at.getTime() + step_ms * 2 + 1),
+    );
+    expect(resumed.history.map((e) => e.status)).toEqual([
+      "PLACED",
+      "ACCEPTED",
+      "PREPARING",
+    ]);
+    await a.post("orders/" + id + "/cancel").expect(409);
+  } finally {
+    await restarted.end();
+  }
 });

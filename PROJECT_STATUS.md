@@ -2,21 +2,25 @@
 
 ## Current development day
 
-Day 1 of 5 is complete. The repository is [twiggy-agentic-commerce](https://github.com/chetanap018/twiggy-agentic-commerce) on `main`.
+Day 2 of 5 is complete. The repository is [twiggy-agentic-commerce](https://github.com/chetanap018/twiggy-agentic-commerce) on `main`.
 
 ## Completed functionality
 
-The pnpm workspace contains a minimal Next.js app, 13 Express routes, strict validation, registration and revocable sessions, profile management, isolated evaluation users and catalogue search. Two Drizzle migrations define the relational model and enforce ownership and snapshot constraints. The approved catalogue is stored in Neon development PostgreSQL.
+The pnpm workspace contains a minimal Next.js app, 27 Express routes, strict validation, registration and revocable sessions, profile management, isolated evaluation users and catalogue search. Three Drizzle migrations define the relational model and enforce ownership and snapshot constraints. The approved catalogue is stored in Neon development PostgreSQL.
 
 ## Pending functionality
 
-Carts, previews, human confirmation, checkout, cancellation and simulation have schema support only. MCP, agent orchestration, conversational UI, evaluations and production deployment are future work.
+The [Day 2 commerce services and REST API](docs/DAY2.md) are implemented. Browser extra approval is available through REST. Conversation approval is pending. MCP, agent orchestration, conversational UI, evaluations and production deployment are future work.
 
-## Tests executed
+## Day 2 verification
+
+Frozen install, private dataset validation, lint, strict types, 12 unit tests, 29 isolated HTTP/PostgreSQL tests and production build passed. The same 29 passed with TEST_UPGRADE=1. Migration 0002 applied to development Neon. Readback found 120 restaurants, 3000 dishes, the timing trigger and zero carts and orders. No reseeding. Next up is Day 3 MCP integration. See [review](docs/DAY2.md).
+
+## Day 1 archive
 
 The Day 1 release checks ran on Node 22.20.0 with pnpm 10.33.2. Integration tests used a dedicated PostgreSQL 17.6 database with a fresh schema and synthetic fixtures. An earlier clean-copy rehearsal ran without private catalogue files. See [review evidence](docs/REVIEW.md).
 
-## Test results
+### Day 1 test results
 
 | Check | Result |
 | --- | --- |
@@ -28,7 +32,7 @@ The Day 1 release checks ran on Node 22.20.0 with pnpm 10.33.2. Integration test
 
 No tests failed or were skipped in the final local run. Verification did not reseed Neon or change its schema. No competition evaluation was performed. Hosted results are available through [GitHub Actions](https://github.com/chetanap018/twiggy-agentic-commerce/actions).
 
-## Important decisions
+### Day 1 decisions
 
 The API uses a pooled Neon endpoint. Maintenance uses a matching direct endpoint. Strict cookies and separate opaque bearer credentials resolve to a common owner. Search applies every dish constraint before grouping and pagination. Prices use whole rupees. Zero-spice dishes remain in the catalogue. Descriptions stay in storage. Database ownership checks complement future service-level consent checks.
 
@@ -38,8 +42,6 @@ Every catalogue request loads the ordered join. The benchmark in the review guid
 
 ## Environmental blockers
 
-No blocker remains for local Day 2 development. The official dataset is restricted and must be obtained separately to seed a new database. The optional Docker Compose setup was not exercised locally.
+The official dataset is restricted and must be obtained separately to seed a new database. The optional Docker Compose setup was not exercised locally.
 
-## Recommended next steps
-
-Review the Day 2 checklist in [docs/REVIEW.md](docs/REVIEW.md) before implementing cart mutations and checkout. Keep test data separate from Neon development data.
+The [independent review](docs/REVIEW.md#independent-day-2-review) records the final lock audit, coverage matrix and Day 3 handoff. Final local verification passed 12 unit and 29 integration cases. The read-only Neon check confirmed three migrations and the enabled timing trigger.

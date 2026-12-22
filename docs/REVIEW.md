@@ -1,3 +1,7 @@
+# Day 2 review
+
+See [the walkthrough, test evidence and limitations](DAY2.md). Earlier design notes below are historical.
+
 # Day 1 review
 
 ## File map and review sequence
@@ -32,12 +36,12 @@ Suggested reviewable commits if they match your review workflow
 
 ## Day 2 checklist
 
-- [ ] Add owner-scoped cart operations, positive quantities and explicit restaurant switching.
-- [ ] Recheck diet, allergens, city, availability, totals and both budget limits.
-- [ ] Invalidate previews on edits and bind five-minute previews to complete snapshots.
-- [ ] Design trusted human consent including independent approval above ₹2,000.
-- [ ] Lock consistently, insert immutable snapshots and test concurrent replay, expiry, changed profiles and cross-user attempts.
-- [ ] Implement cancellation and restart-safe state transitions with a controlled clock.
+- [x] Add owner-scoped cart operations, positive quantities and explicit restaurant switching.
+- [x] Recheck diet, allergens, city, availability, totals and both budget limits.
+- [x] Invalidate previews on edits and bind five-minute previews to complete snapshots.
+- [x] Design trusted human consent including independent approval above ₹2,000.
+- [x] Lock consistently, insert immutable snapshots and test concurrent replay, expiry, changed profiles and cross-user attempts.
+- [x] Implement cancellation and restart-safe state transitions with a controlled clock.
 
 ## Hardening review
 
@@ -80,3 +84,58 @@ These are independent measurements. Keep the simple policy implementation for th
 5. **What must still be proved at checkout?** A preview may already be expired or stale even when all foreign keys match. Lock the relevant rows, revalidate permissions, versions, contents and approval, and atomically consume the preview.
 
 The final repeat measured 11.14/13.71 ms for join and decode, 0.25/0.42 ms for policy and 11.50/12.33 ms for HTTP (p50/p95). The production build also served the Next page, health and seeded search successfully. Missing, malformed and unreachable database settings exited with a sanitized diagnostic. The migration rehearsal used a separate disposable cluster, leaving the persistent development schema unchanged.
+
+## Independent Day 2 review
+
+No critical or high-severity defect was confirmed in the reviewed service paths. This conclusion assumes trusted server code and database maintenance access. A credential authorizes its owner. It cannot prove a fresh human decision.
+
+### Findings and fixes
+
+- Medium. Reconciliation truncated timestamps to JavaScript milliseconds and cancellation sampled the database clock again after deciding eligibility. A boundary decision could disagree with the recorded time. Both use one instant after the order lock now. PostgreSQL calculates elapsed milliseconds and scheduled event times from the original timestamp.
+- Medium test gap. Simultaneous HTTP calls alone do not demonstrate overlapping transactions. The two placement races now hold a profile lock and inspect PostgreSQL's blocking chain for two waiters. Price-change and expiry tests also observe real blocking. Other concurrent calls exercise real pooled connections without forcing every possible interleaving.
+- Low. Seed upserts followed input order. Both sets are now sorted by ID without changing caller data. Budget errors now distinguish the need for a budget decision from the separate high-value requirement.
+- Test environment. Expanded HTTP tests reached the per-IP limit. A Vitest-only override allows 1000 requests from the shared loopback address. Production limits are unchanged.
+
+### Lock protocol
+
+Profile edits lock only the owner's profile. View, add, set, remove, replace, clear, switch and preview lock the profile then active cart if present. Placement and extra approval then lock the owner-matched confirmation. All paths that inspect lines lock them in dish order. Empty and clear paths can exit without catalogue locks. New carts and switches discover the parent with a plain read. Shared locks stabilize the selected restaurant then all involved dishes by ID. Membership is checked again. Edits write the cart and invalidate pending previews under the owner lock. Replacing lines uses the locked cart ID. Checkout consumes the locked preview, writes the order, items and event, submits the cart and invalidates unused siblings. Distinct confirmation lock positions cannot form a same-user cycle because all these paths hold the profile first. A failed transaction releases every lock.
+
+Seed takes restaurant locks in ID order before dishes in ID order and never requests profile locks. Order reconciliation locks only the owned order before reading the clock and writing events. Unique indexes protect active carts, lines, confirmation references and status events. Expected active-cart, duplicate-line and consumed-confirmation conflicts map to domain errors. Unexpected SQL failures return a sanitized 500. Arbitrary direct maintenance writes outside these protocols are outside this analysis.
+
+### Behavioral coverage matrix
+
+Test names below are prefixes in tests/integration.test.ts unless marked unit.
+
+| Behavior | Evidence |
+|---|---|
+| Diet, all seven allergens, aliases, unsupported requests | Unit diet matrix, all seven exclusions, allergy normalization, catalogue instructions |
+| Ownership, spoofed input, concurrent increments, recovery | cart writes serialize, failed switches |
+| Failed replacement and switch, retained limits, version increments | cart writes serialize, failed switches |
+| Immutable snapshots, composite ownership, price, quantity, ETA and interval | composite keys, same and sibling previews |
+| Owner, profile, digest, changed availability, allergen and price | preview binds owner, checkout waits |
+| Strict expiry equality and waiting past expiry | wall clock expires checks the database constraint at equality and observes a blocked HTTP checkout |
+| Browser approval, expired, invalidated, foreign, repeated and consumed approvals | extra consent |
+| Exact ₹2000 ordinary bearer placement and ₹2001 extra gate | canonical multiline, 2001 rupees |
+| Concurrent identical and sibling credentials | same and sibling previews checks two blocked backends, one success, one conflict and one history entry |
+| Partial writes and retry | event failure injects a PLACED constraint after consumption, order and item insertion. Checks absent orders, items, events, live cart and retry |
+| Profile, quantity and cancellation races | profile and quantity changes |
+| Missed events, terminal states, restart and cancellation window | same and sibling previews, canonical multiline, unit controlled schedule |
+
+Equality is verified at the database constraint. The HTTP delay case crosses expiry. Restart testing reloads modules with a new pool within one process. No continuous worker runs. Day 4 SSE should authenticate each subscription, call trackOrder at connection and on a bounded interval, emit only unseen committed history entries, and stop on disconnect or terminal state. Reconnects can replay the ordered history.
+
+### Day 3 handoff
+
+| Tool | Service | Input and output |
+|---|---|---|
+| search_restaurants | catalogue then search with grouping | Native filters to paginated projected restaurants |
+| get_menu | catalogue then search scoped to restaurant | Restaurant ID and native filters to projected dishes |
+| add_to_cart | cartService with kind add | add to cart view |
+| view_cart | cartService | Empty object to cart view |
+| preview_order | previewOrder | Empty object to previewResponse |
+| place_order | placeOrder | place to order_id, status and total |
+| track_order | trackOrder | orderId to tracking |
+| cancel_order | cancelOrder | orderId to cancellation |
+
+Authenticate each call with authenticateBearer. Pass the resolved user_id separately and use the resolved profile for search. Never supply Express objects, caller-selected identities, approval operations or a caller clock. Each mutation owns its transaction. Convert Failure.code and details into structured tool errors using commerceCode. Map invalid input and failed authentication separately. The REST query schema parses strings. Day 3 needs native number, boolean and array filters and explicit tool output schemas for catalogue pages, cart views and placement. Keep runtime normalization after parsing. Additional actions include set via edit, remove by dishId, replace via replace, clear and explicit switch. Require user direction before discarding a cart.
+
+For registered users, plan a session-only settings action with exact origin checks, a visible expiry, explicit consent, one-time display of a random opaque bearer, digest-only storage in mcp_tokens, owner-scoped listing and revocation. Reuse the existing expiry and revocation lookup. Scope credentials to the issuing user and permitted commerce actions. Never grant browser approval or profile edit access. Evaluation credentials continue through POST /api/eval/token. External clients obtain consent themselves. Genie must wait for a fresh post-preview user message. Bearer-only clients cannot independently approve high-value orders.

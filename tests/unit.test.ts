@@ -131,3 +131,70 @@ test("migrations require the matching direct Neon branch", () => {
   ).toThrow();
   expect(() => maintenanceUrl({ DATABASE_URL: target().href })).toThrow();
 });
+
+import {
+  merge,
+  extra,
+  checkCost,
+  due,
+  cancellable,
+} from "../apps/server/src/commerce/policies.js";
+import { add, snapshot } from "../packages/contracts/index.js";
+test("rules only tighten across turns and use a canonical ordering", () => {
+  const rules = merge(
+    { diets: ["veg"], budget: 300, allergens: ["soy"] },
+    { diet: "nonveg", allergens: ["egg", "soy"], budget: 500 },
+  );
+  expect(rules).toEqual({
+    diets: ["nonveg", "veg"],
+    allergens: ["egg", "soy"],
+    budget: 300,
+  });
+  expect(conflicts(["egg", "peanut"], rules.allergens)).toBe(true);
+  expect(snapshot.safeParse({ items: [] }).success).toBe(false);
+  for (const quantity of [0, 51, 1.2])
+    expect(add.safeParse({ dish_id: "D0001", quantity }).success).toBe(false);
+});
+test("whole cart thresholds and storage bounds", () => {
+  const lines = [
+    { quantity: 2, price: 100 },
+    { quantity: 1, price: 100 },
+  ];
+  expect(checkCost(lines, 300, 200)).toBeUndefined();
+  expect(checkCost(lines, 299, 200)?.details?.over_budget).toBe(1);
+  expect(
+    checkCost(Array(5).fill({ quantity: 50, price: 1 }), 500, 0)?.code,
+  ).toBe("QUANTITY_LIMIT_EXCEEDED");
+  expect(checkCost([{ quantity: 2, price: 2147483647 }], 500, 0)?.code).toBe(
+    "QUANTITY_LIMIT_EXCEEDED",
+  );
+  expect([1999, 2000, 2001].map(extra)).toEqual([false, false, true]);
+});
+test("controlled schedule cannot regress or advance terminal orders", () => {
+  expect(due("PLACED", 9, 10)).toEqual([]);
+  expect(due("PLACED", 20, 10)).toEqual(["ACCEPTED", "PREPARING"]);
+  expect(due("PREPARING", 10, 10)).toEqual([]);
+  for (const s of ["DELIVERED", "CANCELLED", "invalid"])
+    expect(due(s, 100, 10)).toEqual([]);
+  expect(
+    ["PLACED", "ACCEPTED", "PREPARING", "DELIVERED", "CANCELLED"].map(
+      cancellable,
+    ),
+  ).toEqual([true, true, false, false, false]);
+});
+
+import {
+  checkoutItems,
+  effectiveBudget,
+  requireRestaurant,
+} from "../apps/server/src/commerce/policies.js";
+test("a preview has one restaurant, stable item ordering and the tighter ceiling", () => {
+  expect(() => checkoutItems([])).toThrow("CART_EMPTY");
+  expect(() => requireRestaurant("R001", [{ restaurant_id: "R002" }])).toThrow(
+    "CART_RESTAURANT_CONFLICT",
+  );
+  const lines = [{ dish_id: "D0002" }, { dish_id: "D0001" }];
+  expect(checkoutItems(lines)).toEqual([...lines].reverse());
+  expect(effectiveBudget(500, 300)).toBe(300);
+  expect(effectiveBudget(300, 500)).toBe(300);
+});

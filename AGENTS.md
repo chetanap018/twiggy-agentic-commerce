@@ -13,9 +13,11 @@ The development API uses pooled Neon PostgreSQL. Migrations and seeding require 
 ## Roadmap
 
 1. Completed foundation, auth, profiles and catalogue.
-2. Cart edits, safety, preview, atomic checkout, cancellation and simulation.
+2. Completed cart edits, safety, preview, atomic checkout, cancellation and simulation.
 3. MCP tools, client and adversarial tests.
 4. Genie through MCP with Vercel AI SDK, Gemini Flash, optional OpenRouter, streaming, approval state, SSE and responsive Tailwind/shadcn UI with Lucide and Motion.
 5. All 40 evaluations, failure analysis, deployment and walkthrough.
 
 Run pnpm data:validate, pnpm lint, pnpm typecheck, pnpm test, pnpm test:integration on a disposable database and pnpm build. Update status and AI usage honestly.
+
+Read docs/DAY2.md before adapting commerce to MCP. Preserve the profile lock, wall-clock check and owner scope. Never expose approveExtra or simulator time as tools. Run TEST_UPGRADE=1 pnpm test:integration to exercise the populated Day 1 migration path.

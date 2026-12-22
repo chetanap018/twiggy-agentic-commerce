@@ -59,14 +59,33 @@ export async function isolatedDatabase() {
     const migrations = readMigrationFiles({
       migrationsFolder: "packages/db/migrations",
     });
-    await db.transaction(async (tx) => {
-      for (const migration of migrations)
+    for (const [index, migration] of migrations.entries()) {
+      if (index === 2 && process.env.TEST_UPGRADE === "1") {
+        await pool.query(
+          "insert into restaurants(id,name,city,cuisine,description,lat,lng,rating,open_hours,is_open,price_band) values('R999','Upgrade','Pune','Test','Test',0,0,4,'Test',true,1)",
+        );
+        await pool.query(
+          "with u as (insert into users(account_type) values('eval') returning id) insert into carts(user_id,restaurant_id) select id,'R999' from u",
+        );
+      }
+      await db.transaction(async (tx) => {
         for (const statement of migration.sql) {
           await tx.execute(
             statement.replaceAll('"public".', '"' + schema + '".'),
           );
         }
-    });
+      });
+      if (index === 2 && process.env.TEST_UPGRADE === "1") {
+        const result = await pool.query(
+          "select id from carts where restaurant_id='R999' and restrictions='{}' and status='active'",
+        );
+        if (result.rowCount !== 1) throw Error("Upgrade failed");
+        await pool.query(
+          "with old as (delete from carts where restaurant_id='R999' returning user_id) delete from users where id in (select user_id from old)",
+        );
+        await pool.query("delete from restaurants where id='R999'");
+      }
+    }
     return {
       pool,
       db,
