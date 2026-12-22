@@ -13,14 +13,14 @@ export async function seed(data = dataset()) {
   await db.transaction(async (tx) => {
     await tx
       .insert(restaurants)
-      .values(data.restaurants)
+      .values([...data.restaurants].sort((a, b) => a.id.localeCompare(b.id)))
       .onConflictDoUpdate({
         target: restaurants.id,
         set: excluded(restaurants),
       });
     await tx
       .insert(dishes)
-      .values(data.dishes)
+      .values([...data.dishes].sort((a, b) => a.id.localeCompare(b.id)))
       .onConflictDoUpdate({ target: dishes.id, set: excluded(dishes) });
   });
 }
