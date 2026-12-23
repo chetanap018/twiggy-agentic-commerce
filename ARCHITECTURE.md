@@ -8,8 +8,8 @@ flowchart LR
   REST --> Commerce
   Commerce --> Drizzle --> PostgreSQL
   Genie -.-> Orchestrator -.-> MCP
-  External -.-> MCP
-  MCP -.-> Commerce
+  External --> MCP
+  MCP --> Commerce
 ```
 
 A modular monolith keeps policy in one server process. Root pnpm dependencies share one toolchain and one Drizzle instance. Internal imports use source paths so server compilation emits a single tree. Next currently links to REST. Future Vercel web and persistent Railway API should share a site via custom domains for strict cookies. Configure the exact allowed web origin, TLS, trusted proxy and a shared limiter before scaling. Neon or local PostgreSQL provides durable state.
@@ -62,7 +62,7 @@ Haversine uses Earth radius 6371 km. Travel is ceil(km × 60 / 25) minutes plus 
 
 The API verifies that the database responds and that two representative tables are readable before listening. Health is a liveness check after startup. Each process uses up to five pg connections by default. Shutdown stops new requests, drains active requests and closes the pool. A transaction uses a single checked-out connection. Use the direct endpoint for schema changes and tests. The application can use the Neon pooled endpoint without relying on session state.
 
-REST uses the supplied Authorization header first. Only its absence permits web-cookie lookup. Public catalogue browsing is anonymous when no credential was supplied. An invalid credential returns 401. Future MCP handlers must call authenticateBearer, reject null and never accept cookies. No MCP HTTP route or AI response contract exists yet. Both sides of the catalogue join project explicit fields. Omit unneeded text again when designing the tool schemas. Policy decisions never read free-text descriptions or the validator's outlier report.
+REST uses the supplied Authorization header first. Only its absence permits web-cookie lookup. Public catalogue browsing is anonymous when no credential was supplied. An invalid credential returns 401. MCP calls authenticateBearer independently and rejects cookie-only requests. Both sides of the catalogue join project explicit fields. Tool schemas further restrict returned fields. Policy decisions never read free-text descriptions or the validator's outlier report.
 
 ## Schema invariants after migration 0001
 
@@ -73,3 +73,48 @@ Cart lines and messages use cascade deletion with their parent. Other references
 ## Day 2 checkout
 
 See the [commerce decision record](docs/DAY2.md) for transaction boundaries, diagrams and API contracts. The profile lock serializes each owner's cart writes. Placement locks the matching confirmation before rebuilding the cart and checking wall-clock expiry. Order reads reconcile persisted events under an order lock. No background worker runs.
+
+## Day 3 request isolation and shared transactions
+
+```mermaid
+flowchart TD
+  A[Client A] --> H[Express Host and Origin checks]
+  B[Client B] --> H
+  H --> T[Bearer lookup per request]
+  T --> SA[SDK factory with profile A]
+  T --> SB[SDK factory with profile B]
+  SA --> V[Strict typed tools]
+  SB --> V
+  V --> S[Catalogue and search]
+  V --> C[Owner-scoped commerce functions]
+  REST --> C
+  C --> L[Profile lock and cart or order transaction]
+  L --> PostgreSQL
+```
+
+```mermaid
+sequenceDiagram
+  participant Client
+  participant MCP
+  participant Browser
+  participant Commerce
+  Client->>MCP: preview_order
+  MCP->>Commerce: previewOrder(owner)
+  Commerce-->>Client: Snapshot and five-minute key
+  Client->>Client: Obtain informed approval
+  opt Total above INR 2000
+    Browser->>Commerce: Session and exact Origin approve-extra
+  end
+  Client->>MCP: place_order(key)
+  MCP->>Commerce: Same placeOrder as REST
+  Commerce->>Commerce: Lock, revalidate, consume and insert atomically
+  Commerce-->>Client: Order or safe failure
+```
+
+PostgreSQL owns all durable state. HTTP request IDs and JSON-RPC IDs correlate messages only. Every request gets a new handler and authenticated closure. Closing the handler releases SDK resources without affecting the shared pool.
+
+## Day 4 browser boundary decision
+
+Keep the host-only HttpOnly, SameSite=Strict session cookie and Secure in production. Separate Vercel and Railway default domains are cross-site. Browser requests should use a same-origin Next.js server route at /api on the frontend domain. Forward only allowlisted REST routes to a fixed HTTPS Railway upstream. Preserve the verified browser Origin, forward only the session cookie, relay Set-Cookie without Domain and disable caching. Configure WEB_ORIGIN as the exact public frontend origin. Reject untrusted mutation origins before forwarding. Do not synthesize a trusted Origin for arbitrary callers. External MCP clients connect directly to the HTTPS backend.
+
+The trusted orchestrator owns its MCP credential and pending confirmation. Exclude place_order from model-callable actions. Only trusted code may submit the unchanged preview after a later explicit user message and any required browser approval. No proxy or agent is implemented in Day 3. See [cookie semantics](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).

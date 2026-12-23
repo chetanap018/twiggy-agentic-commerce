@@ -139,3 +139,39 @@ Equality is verified at the database constraint. The HTTP delay case crosses exp
 Authenticate each call with authenticateBearer. Pass the resolved user_id separately and use the resolved profile for search. Never supply Express objects, caller-selected identities, approval operations or a caller clock. Each mutation owns its transaction. Convert Failure.code and details into structured tool errors using commerceCode. Map invalid input and failed authentication separately. The REST query schema parses strings. Day 3 needs native number, boolean and array filters and explicit tool output schemas for catalogue pages, cart views and placement. Keep runtime normalization after parsing. Additional actions include set via edit, remove by dishId, replace via replace, clear and explicit switch. Require user direction before discarding a cart.
 
 For registered users, plan a session-only settings action with exact origin checks, a visible expiry, explicit consent, one-time display of a random opaque bearer, digest-only storage in mcp_tokens, owner-scoped listing and revocation. Reuse the existing expiry and revocation lookup. Scope credentials to the issuing user and permitted commerce actions. Never grant browser approval or profile edit access. Evaluation credentials continue through POST /api/eval/token. External clients obtain consent themselves. Genie must wait for a fresh post-preview user message. Bearer-only clients cannot independently approve high-value orders.
+
+## Day 3 review
+
+Verify that the MCP route precedes REST parsing and cookie resolution, with its own bounded Node adapter, exact origin and host checks, per-request bearer lookup and sanitized errors. Inspect the output projections and confirm approval and time controls remain unreachable. The parallel REST/MCP race checks one persisted order. Test credentials are ephemeral. Review multi-instance rate limiting, reverse proxy trust and secret handling before deployment. See [local evidence](DAY3.md).
+
+## Day 3 publication review
+
+Ready for Day 3 source publication. This local review does not certify production deployment.
+
+| Severity | Finding and disposition |
+|---|---|
+| Critical | None identified in the reviewed paths. |
+| High | None identified. Owner checks, independent approval and shared checkout held under the tested conditions. |
+| Medium | The fixed 100-record token list could hide a live credential during its 24-hour lifetime. Added owner-scoped pages ordered by creation time and UUID. The test retrieves the oldest of 101 records and revokes it. |
+| Medium | A misconfigured remote HTTP client endpoint could send a bearer credential over plaintext. The helper now requires HTTPS outside loopback and rejects embedded URL credentials. Keep endpoint configuration server-controlled. |
+| Low | Cart restrictions previously advertised arbitrary allergen strings despite rejecting unknown names at runtime. Cart mutations now use the same canonical enum as MCP search. Clients using aliases must send canonical values. |
+| Low | Tool-name checks depended on the implementation registry and parallel tests did not explicitly control protocol IDs. Added independent mandatory schema assertions and a simultaneous raw HTTP pair. |
+
+### Behavioral coverage matrix
+
+The labels below identify tests in tests/integration.test.ts. The Inspector and process checks are separate local runs.
+
+| Test or check | Assertions and observations |
+|---|---|
+| MCP discovery | Both negotiated versions, eight literal names and required fields, 13 object schemas, native types, write hints, saved diet, empty results, empty cart, actual menu choice, preview, placement, tracking, replay and typed not-found code with request ID. Rejects forged totals, overrides, unknown allergies and clock/cancellation fields. |
+| MCP rejects invalid transport | Missing, malformed, unknown, query-only and expired credentials, invalid Host and Origin, preflight, unsupported methods, malformed body, size bound and unknown tool. |
+| MCP same-dish boundaries | Diet counts, combined filters, price, ETA, zero spice in discovery, quantity, pagination, closed and missing restaurants, wrong city, forged identity and price, quantity edits, persistent exclusions and budget, failed replacement rollback, successful replacement and removal. |
+| MCP concurrent user isolation | Separate carts, saved budget, preview creates zero orders, foreign, random, missing, stale, expired and forged confirmations, clear and switch, profile change, two MCP plus one REST submission producing one order, foreign tracking and cancellation, repeat cancellation. |
+| MCP browser issuance | Cookie-only MCP denial, exact origin on mutations, digest comparison, safe listing, bearer issuance denial, account limit, second page, foreign revocation denial, ₹2100 approval through browser and subsequent bearer placement, HTTP 401 and connected client failure after revocation. |
+| MCP identical RPC IDs | Same ID 42 and session header on concurrent authenticated calls produce totals 300 and 0 respectively. Empty requested exclusions cannot erase saved peanut allergy. Remote plaintext endpoint rejected before connection. |
+| Inspector CLI | Independent 2025 client listed 13 tools, retrieved items, changed and viewed cart, rejected invalid placement and placed an approved order. |
+| Built server | Health responded and SIGTERM returned exit code 0. No prolonged in-flight shutdown load test. |
+
+Local checks passed with Node 22.20.0 and pnpm 10.33.2. The CI workflow selects Node 22 and uses a disposable PostgreSQL 17 container. Tests seed synthetic fixtures and require neither Inspector nor private inputs. See [hosted checks](https://github.com/chetanap018/twiggy-agentic-commerce/actions) for the published revision. Per-process throttling, proxy configuration and browser consent UX remain deployment work.
+
+Suggested commits in dependency order are SDK dependencies and lockfile, browser credential service and routes, MCP contracts and transport with client, isolated regressions, then documentation and configuration. Split shared app.ts hunks by concern.

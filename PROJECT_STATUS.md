@@ -2,19 +2,19 @@
 
 ## Current development day
 
-Day 2 of 5 is complete. The repository is [twiggy-agentic-commerce](https://github.com/chetanap018/twiggy-agentic-commerce) on `main`.
+Day 3 of 5 is complete. The repository is [twiggy-agentic-commerce](https://github.com/chetanap018/twiggy-agentic-commerce) on `main`.
 
 ## Completed functionality
 
-The pnpm workspace contains a minimal Next.js app, 27 Express routes, strict validation, registration and revocable sessions, profile management, isolated evaluation users and catalogue search. Three Drizzle migrations define the relational model and enforce ownership and snapshot constraints. The approved catalogue is stored in Neon development PostgreSQL.
+The pnpm workspace contains a minimal Next.js app, 30 REST routes and Streamable HTTP MCP, strict validation, registration and revocable sessions, profile management, isolated evaluation users and catalogue search. Three Drizzle migrations define the relational model and enforce ownership and snapshot constraints. The approved catalogue is stored in Neon development PostgreSQL.
 
 ## Pending functionality
 
-The [Day 2 commerce services and REST API](docs/DAY2.md) are implemented. Browser extra approval is available through REST. Conversation approval is pending. MCP, agent orchestration, conversational UI, evaluations and production deployment are future work.
+The [Day 2 commerce services and REST API](docs/DAY2.md) are implemented. Browser extra approval is available through REST. Conversation approval is pending. Agent orchestration, conversational UI, evaluations and production deployment are future work.
 
 ## Day 2 verification
 
-Frozen install, private dataset validation, lint, strict types, 12 unit tests, 29 isolated HTTP/PostgreSQL tests and production build passed. The same 29 passed with TEST_UPGRADE=1. Migration 0002 applied to development Neon. Readback found 120 restaurants, 3000 dishes, the timing trigger and zero carts and orders. No reseeding. Next up is Day 3 MCP integration. See [review](docs/DAY2.md).
+Frozen install, private dataset validation, lint, strict types, 12 unit tests, 29 isolated HTTP/PostgreSQL tests and production build passed. The same 29 passed with TEST_UPGRADE=1. Migration 0002 applied to development Neon. Readback found 120 restaurants, 3000 dishes, the timing trigger and zero carts and orders. No reseeding. See [review](docs/DAY2.md).
 
 ## Day 1 archive
 
@@ -44,4 +44,8 @@ Every catalogue request loads the ordered join. The benchmark in the review guid
 
 The official dataset is restricted and must be obtained separately to seed a new database. The optional Docker Compose setup was not exercised locally.
 
-The [independent review](docs/REVIEW.md#independent-day-2-review) records the final lock audit, coverage matrix and Day 3 handoff. Final local verification passed 12 unit and 29 integration cases. The read-only Neon check confirmed three migrations and the enabled timing trigger.
+The [independent review](docs/REVIEW.md#independent-day-2-review) records the final lock audit, coverage matrix and Day 3 handoff. Day 2 verification passed 12 unit and 29 integration cases. The read-only Neon check confirmed three migrations and the enabled timing trigger.
+
+## Day 3 verification
+
+[Day 3 report](docs/DAY3.md) covers the 13 tools, official SDK client and local Inspector run. All 12 unit and 35 PostgreSQL tests passed locally, including a separate upgrade run. No migration or reseed. Next is trusted Genie orchestration. See [GitHub Actions](https://github.com/chetanap018/twiggy-agentic-commerce/actions) for hosted results by commit.

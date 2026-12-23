@@ -21,3 +21,11 @@ Codex inspected the Day 1 implementation, drafted the commerce services, contrac
 ### Independent pre-commit review
 
 Codex reviewed the actual transactions, schema, tests and Git candidates. It aligned cancellation and simulator timestamps, sorted seed writes, enriched budget errors and strengthened PostgreSQL regression assertions. The initial expanded HTTP run hit the loopback rate limit. The final test-only configuration passed 12 unit and 29 integration cases on the local toolchain, with both fresh and upgrade database runs. Neon verification was read-only. No remote CI, MCP or agent tests ran.
+
+## Day 3
+
+Codex adapted the existing services to the official SDK, added browser credential routes and synthetic PostgreSQL tests, exercised the CLI and SDK over loopback, and drafted documentation. Test revisions corrected assumptions about restaurant conflicts, browser-only profile updates and the restarted test pool. No LLM participates in authorization or commerce.
+
+### Day 3 publication review
+
+Codex reviewed local source, SDK schemas and synthetic test behavior, added token pagination and client endpoint validation, aligned MCP allergen schemas, and expanded protocol and ownership regressions. Rechecked Inspector with temporary credentials and documented the future browser boundary. No deployment or publication occurred during that review.

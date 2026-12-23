@@ -2,11 +2,36 @@
 
 India AI Open 2026 · Round 2 · AI Engineer Build track
 
-Day 1 provides a TypeScript commerce API for catalogue discovery across six Indian cities. The minimal Next.js page links to the live JSON catalogue. [Day 2 ordering and tracking](docs/DAY2.md) are available through REST. Apply migration 0002 with `pnpm db:migrate` on an existing Day 1 setup. MCP tools, Genie chat, deployment and agent evaluations are planned.
+Day 1 provides a TypeScript commerce API for catalogue discovery across six Indian cities. The minimal Next.js page links to the live JSON catalogue. [Day 2 ordering and tracking](docs/DAY2.md) are available through REST. Apply migration 0002 with `pnpm db:migrate` on an existing Day 1 setup. Genie chat, deployment and agent evaluations are planned.
+
+## Evaluators and external clients
+
+Start the API with `pnpm dev` after database setup. POST JSON to `/api/eval/token` for a fresh isolated user. Configure Streamable HTTP at `http://127.0.0.1:4000/mcp` with `Authorization: Bearer <token>` on every request. The official SDK example below lists tools and searches with native JSON values.
+
+```sh
+node --import tsx --input-type=module <<'JS'
+import {connect} from "./apps/server/src/mcp/client.ts"
+const base="http://127.0.0.1:4000"
+const response=await fetch(base+"/api/eval/token",{
+  method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({diet:"veg",allergens:["peanut"],city:"Bengaluru",budget:500})
+})
+if(!response.ok)throw Error("Evaluation token unavailable")
+const client=await connect((await response.json()).token,base+"/mcp")
+try {
+  console.log(client.version,client.tools.map(t=>t.name))
+  console.log(await client.call("search_restaurants",{is_open:true,max_price:300,limit:2}))
+} finally {await client.close()}
+JS
+```
+
+Use a returned restaurant_id with get_menu, then pass an eligible dish_id and integer quantity to add_to_cart. Check view_cart and preview_order with `{}`. Obtain explicit approval before place_order with `{"confirmation_id":"<preview key>"}`. Keys expire after five minutes and work once. Re-preview after changes. Above ₹2,000 the same account also needs independent browser approval. Evaluation users cannot grant it. Use order_id for track_order or cancel_order.
+
+Success includes structuredContent and JSON text. Business failures set isError and carry JSON text with code, request_id and optional details. A 401 requires valid credentials. For Inspector use Node 24.24.0 and `npx --yes @modelcontextprotocol/inspector@2.13.0 --cli http://127.0.0.1:4000/mcp --transport http --method tools/list --header "Authorization: Bearer $TOKEN"` with a temporary local token. Avoid shared machines because CLI arguments can be visible to other processes. See [all tool contracts, CLI calls and results](docs/DAY3.md).
 
 ## Day 2 release
 
-The project has 27 REST endpoints and a local suite of 41 tests (12 unit and 29 PostgreSQL integration cases). Tracking reconciles elapsed transitions on access. External clients must obtain consent before placement. Above ₹2,000 a separate browser-session approval with the configured origin is required. Bearer-only users cannot grant that approval. See the [review and future MCP handoff](docs/REVIEW.md#independent-day-2-review).
+Day 2 had 27 REST endpoints and a local suite of 41 tests (12 unit and 29 PostgreSQL integration cases). Tracking reconciles elapsed transitions on access. External clients must obtain consent before placement. Above ₹2,000 a separate browser-session approval with the configured origin is required. Bearer-only users cannot grant that approval. See the [review and future MCP handoff](docs/REVIEW.md#independent-day-2-review).
 
 ## Verified Day 1 scope
 
