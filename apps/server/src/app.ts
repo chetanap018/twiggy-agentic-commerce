@@ -1,3 +1,4 @@
+import { mcp } from "./mcp/transport.js";
 import { commerce } from "./commerce/routes.js";
 import { Failure } from "./commerce/policies.js";
 import express, { type Response, type ErrorRequestHandler } from "express";
@@ -56,6 +57,10 @@ app.use((req, res, next) => {
       JSON.stringify({ id, status: res.statusCode, method: req.method }),
     ),
   );
+  next();
+});
+app.all("/mcp", mcp(origin));
+app.use((req, res, next) => {
   if (
     !req.headers.origin &&
     req.headers["sec-fetch-site"] === "cross-site" &&
@@ -255,15 +260,13 @@ app.use((_, res) => fail(res, 404, "NOT_FOUND"));
 const errors: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) return next(err);
   if (err instanceof Failure) {
-    res
-      .status(err.status)
-      .json({
-        error: {
-          code: err.code,
-          details: err.details,
-          request_id: res.locals.id,
-        },
-      });
+    res.status(err.status).json({
+      error: {
+        code: err.code,
+        details: err.details,
+        request_id: res.locals.id,
+      },
+    });
     return;
   }
   if (err instanceof z.ZodError || err.status === 400)

@@ -7,7 +7,10 @@ let stage =
 try {
   await pool.query("select 1 from user_profiles, dishes limit 0");
   stage = "HTTP listener unavailable. Check PORT and any existing server.";
-  const server = app.listen(Number(process.env.PORT ?? 4000));
+  const server = app.listen(
+    Number(process.env.PORT ?? 4000),
+    process.env.BIND_HOST ?? "127.0.0.1",
+  );
   await once(server, "listening");
   let closing = false;
   function shutdown() {
