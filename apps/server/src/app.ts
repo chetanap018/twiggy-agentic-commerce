@@ -12,6 +12,9 @@ import {
   query,
 } from "../../../packages/contracts/index.js";
 import {
+  issueMcp,
+  listMcp,
+  revokeMcp,
   createUser,
   loginUser,
   lifetime,
@@ -145,6 +148,53 @@ app.use(async (req, res, next) => {
   }
   next();
 });
+const tokenPath = "/api/auth/mcp-tokens";
+app.use(tokenPath, (req, res, next) => {
+  if (!res.locals.identity || req.headers.authorization !== undefined)
+    return fail(res, 401, "AUTH_REQUIRED");
+  if (
+    req.headers.origin !== origin &&
+    (req.method !== "GET" || req.headers.origin !== undefined)
+  )
+    return fail(res, 403, "ORIGIN_DENIED");
+  if (req.method !== "GET") z.strictObject({}).parse(req.query);
+  z.strictObject({}).optional().parse(req.body);
+  next();
+});
+app.post(
+  tokenPath,
+  rateLimit({
+    windowMs: 3600000,
+    limit: 10,
+    keyGenerator: (_, res) => z.uuid().parse(res.locals.identity?.user_id),
+  }),
+  async (_, res) =>
+    res.json({
+      token: await issueMcp(z.uuid().parse(res.locals.identity?.user_id)),
+    }),
+);
+app.get(tokenPath, async (req, res) => {
+  const { page } = z
+    .strictObject({
+      page: z
+        .string()
+        .regex(/^[1-9]\d{0,5}$/)
+        .transform(Number)
+        .default(1),
+    })
+    .parse(req.query);
+  res.json(await listMcp(z.uuid().parse(res.locals.identity?.user_id), page));
+});
+app.delete(tokenPath + "/:id", async (req, res) =>
+  res.sendStatus(
+    (await revokeMcp(
+      z.uuid().parse(res.locals.identity?.user_id),
+      z.uuid().parse(req.params.id),
+    ))
+      ? 204
+      : 404,
+  ),
+);
 app.post("/api/auth/logout", async (req, res) => {
   if (!res.locals.identity || req.headers.authorization)
     return fail(res, 401, "AUTH_REQUIRED");

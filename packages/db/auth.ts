@@ -155,3 +155,32 @@ export async function updateProfile(id: string, input: z.infer<typeof patch>) {
     return row;
   });
 }
+
+export function issueMcp(user: string) {
+  return issue(db, tokens, user);
+}
+export function listMcp(user: string, page: number) {
+  const { id, created_at, expires_at, revoked_at } = tokens;
+  return db
+    .select({ id, created_at, expires_at, revoked_at })
+    .from(tokens)
+    .where(eq(tokens.user_id, user))
+    .orderBy(sql`${created_at} desc`, id)
+    .limit(100)
+    .offset((page - 1) * 100);
+}
+export async function revokeMcp(user: string, id: string) {
+  return (
+    await db
+      .update(tokens)
+      .set({ revoked_at: sql`now()` })
+      .where(
+        and(
+          eq(tokens.user_id, user),
+          eq(tokens.id, id),
+          isNull(tokens.revoked_at),
+        ),
+      )
+      .returning({ id: tokens.id })
+  ).length;
+}
