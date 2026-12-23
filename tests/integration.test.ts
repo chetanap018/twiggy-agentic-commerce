@@ -1,6 +1,9 @@
+import { connect } from "../apps/server/src/mcp/client.js";
+import { once } from "node:events";
+import { output } from "../apps/server/src/mcp/contracts.js";
 import { test, expect, beforeAll, afterAll, vi } from "vitest";
 import request from "supertest";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isolatedDatabase } from "./database.js";
 import { fixture } from "./fixtures.js";
 import { centers, city, diet } from "../packages/contracts/index.js";
@@ -12,7 +15,8 @@ vi.stubEnv("RATE_LIMIT", "1000");
 afterAll(() => vi.unstubAllEnvs());
 const { app } = await import("../apps/server/src/app.js");
 const { seed } = await import("../packages/db/seed.js");
-const { revoke, authenticateBearer } = await import("../packages/db/auth.js");
+const { revoke, authenticateBearer, updateProfile } =
+  await import("../packages/db/auth.js");
 const api = request(app);
 const p = {
   diet: "veg",
@@ -1046,4 +1050,500 @@ test("canonical multiline preview, independent approval boundary and restart fro
   } finally {
     await restarted.end();
   }
+});
+
+const listener = app.listen(0, "127.0.0.1");
+let endpoint: string;
+beforeAll(async () => {
+  if (!listener.listening) await once(listener, "listening");
+  const addr = listener.address();
+  if (!addr || typeof addr === "string") throw Error();
+  endpoint = "http://127.0.0.1:" + addr.port + "/mcp";
+});
+afterAll(() => new Promise<void>((resolve) => listener.close(() => resolve())));
+test("MCP discovery, real menu selection and authorized checkout", async () => {
+  for (const mode of ["legacy", "auto"] as const) {
+    const a = await connect(await issue(), endpoint, mode);
+    try {
+      expect(a.version).toBe(mode === "legacy" ? "2025-11-25" : "2026-07-28");
+      expect(a.tools.map((t) => t.name).sort()).toEqual(
+        Object.keys(output).sort(),
+      );
+      for (const t of a.tools) {
+        expect(t.inputSchema).toBeDefined();
+        expect(t.outputSchema).toBeDefined();
+      }
+      const required = {
+        search_restaurants: [],
+        get_menu: ["restaurant_id"],
+        view_cart: [],
+        add_to_cart: ["dish_id"],
+        preview_order: [],
+        place_order: ["confirmation_id"],
+        track_order: ["order_id"],
+        cancel_order: ["order_id"],
+      };
+      for (const [name, fields] of Object.entries(required)) {
+        const tool = a.tools.find((t) => t.name === name);
+        expect(tool?.inputSchema.type).toBe("object");
+        expect(tool?.inputSchema.required ?? []).toEqual(fields);
+        expect(tool?.outputSchema?.type).toBe("object");
+      }
+      expect(
+        a.tools.find((t) => t.name === "search_restaurants")?.inputSchema
+          .properties,
+      ).toMatchObject({
+        is_open: { type: "boolean" },
+        quantity: { type: "integer" },
+        allergens: { type: "array" },
+      });
+      expect(
+        a.tools.find((t) => t.name === "add_to_cart")?.annotations
+          ?.idempotentHint,
+      ).toBe(false);
+      expect(
+        a.tools.find((t) => t.name === "preview_order")?.annotations
+          ?.readOnlyHint,
+      ).toBe(false);
+      for (const name of [
+        "clear_cart",
+        "switch_restaurant",
+        "remove_from_cart",
+        "replace_cart_item",
+        "cancel_order",
+      ])
+        expect(
+          a.tools.find((t) => t.name === name)?.annotations?.destructiveHint,
+        ).toBe(true);
+      expect(
+        (
+          await a.call("search_restaurants", {
+            diet: "nonveg",
+            dish_name: "Prawn",
+          })
+        ).items,
+      ).toEqual([]);
+      await expect(
+        a.call("get_menu", { restaurant_id: "R999" }),
+      ).rejects.toMatchObject({
+        code: "RESTAURANT_NOT_FOUND",
+        request_id: expect.any(String),
+      });
+      const r = await a.call("search_restaurants", {
+        cuisine: "Coastal",
+        max_price: 300,
+        max_eta: 15,
+        spice_level: 0,
+        jain_friendly: true,
+        allergens: ["egg"],
+      });
+      expect(JSON.stringify(r)).not.toMatch(/description|Moon Station/);
+      expect(r.items[0].restaurant_id).toBe("R901");
+      const menu = await a.call("get_menu", {
+        restaurant_id: r.items[0].restaurant_id,
+      });
+      expect(menu.items[0]).toMatchObject({ dish_id: "D9001", price: 300 });
+      expect((await a.call("view_cart", {})).total).toBe(0);
+      await a.call("add_to_cart", { dish_id: menu.items[0].dish_id });
+      expect((await a.call("view_cart", {})).total).toBe(300);
+      for (const args of [
+        { ...bowl, total: 1 },
+        { ...bowl, override_budget: true },
+        { ...bowl, restrictions: { allergens: ["unknown"] } },
+      ])
+        expect((await a.raw("add_to_cart", args)).isError).toBe(true);
+      const preview = await a.call("preview_order", {});
+      expect(preview.total).toBe(300);
+      // Simulated customer explicitly approves this exact preview.
+      const key = { confirmation_id: preview.confirmation_id };
+      const placed = await a.call("place_order", key);
+      expect(
+        (await a.call("track_order", { order_id: placed.order_id })).total,
+      ).toBe(300);
+      expect(
+        (
+          await a.raw("track_order", {
+            order_id: placed.order_id,
+            now: 0,
+            cancel: true,
+          })
+        ).isError,
+      ).toBe(true);
+      await expect(a.call("place_order", key)).rejects.toThrow(
+        "CONFIRMATION_ALREADY_USED",
+      );
+    } finally {
+      await a.close();
+    }
+  }
+});
+const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+test("MCP rejects invalid transport credentials, origins, hosts and methods", async () => {
+  const remote = request(endpoint.slice(0, -4));
+  const client = await mcpShopper();
+  try {
+    const unknown = await client.raw("nonexistent", {}).then(
+      (x) => x.isError,
+      () => true,
+    );
+    expect(unknown).toBe(true);
+  } finally {
+    await client.close();
+  }
+  const token = await issue(),
+    auth = "Bearer " + token;
+  for (const value of ["Basic abc", "Bearer abc", "Bearer " + "a".repeat(43)])
+    await remote.post("/mcp").set("Authorization", value).expect(401);
+  await remote
+    .post("/mcp?token=" + token)
+    .expect("WWW-Authenticate", /Bearer/)
+    .expect(401);
+  await remote.options("/mcp").set("Origin", webOrigin).expect(204);
+  await remote.post("/mcp").set("Origin", "https://evil.invalid").expect(403);
+  await remote.post("/mcp").set("Host", "evil.invalid").expect(403);
+  for (const method of ["delete", "get", "put"] as const)
+    await remote[method]("/mcp").set("Authorization", auth).expect(405);
+  await remote
+    .post("/mcp")
+    .set("Authorization", auth)
+    .set("Origin", webOrigin)
+    .set("Accept", "application/json, text/event-stream")
+    .type("json")
+    .send("{")
+    .expect(400);
+  await remote
+    .post("/mcp")
+    .set("Authorization", auth)
+    .send({ a: "x".repeat(40000) })
+    .expect(413);
+  await pool.query("update mcp_tokens set expires_at=now() where user_id=$1", [
+    (await authenticateBearer(auth))?.user_id,
+  ]);
+  await remote.post("/mcp").set("Authorization", auth).expect(401);
+});
+async function mcpShopper(input: object = p) {
+  return connect(await issue(input), endpoint);
+}
+test("MCP same-dish boundaries, menu visibility, diet intersection and cart policy", async () => {
+  const a = await mcpShopper({
+    ...p,
+    diet: "nonveg",
+    allergens: [],
+    budget: 1000,
+  });
+  try {
+    await pool.query("update restaurants set is_open=true where id='R902'");
+    try {
+      await expect(a.call("add_to_cart", { dish_id: "D9005" })).rejects.toThrow(
+        "WRONG_CITY",
+      );
+    } finally {
+      await seed(fixture);
+    }
+    await expect(a.call("get_menu", { restaurant_id: "R999" })).rejects.toThrow(
+      "RESTAURANT_NOT_FOUND",
+    );
+    const menu = (filters: object) =>
+      a.call("get_menu", { restaurant_id: "R901", ...filters });
+    for (const [diet, count] of [
+      ["jain", 1],
+      ["veg", 2],
+      ["eggetarian", 3],
+      ["nonveg", 4],
+    ] as const)
+      expect((await menu({ diet })).total).toBe(count);
+    for (const f of [
+      { city: "Mumbai" },
+      { diet: "veg", max_price: 120 },
+      { max_eta: 14 },
+      { dish_name: "Egg", allergens: ["peanut"] },
+      { quantity: 4, dish_name: "millet" },
+    ])
+      expect((await menu(f)).total).toBe(0);
+    expect((await menu({ page: 2, limit: 1 })).items[0].dish_id).toBe("D9002");
+    for (const args of [
+      { quantity: 0 },
+      { price: 1 },
+      { user_id: randomUUID() },
+      { quantity: "2" },
+      { restrictions: { override_budget: true } },
+    ])
+      expect((await a.raw("add_to_cart", { ...bowl, ...args })).isError).toBe(
+        true,
+      );
+    expect(
+      (await a.raw("search_restaurants", { allergens: ["unknown"] })).isError,
+    ).toBe(true);
+    await a.call("add_to_cart", {
+      ...bowl,
+      restrictions: { budget: 650, allergens: ["egg"] },
+    });
+    await expect(a.call("add_to_cart", { dish_id: "D9002" })).rejects.toThrow(
+      "ALLERGEN_CONFLICT",
+    );
+    await expect(a.call("add_to_cart", { dish_id: "D9005" })).rejects.toThrow(
+      "CART_RESTAURANT_CONFLICT",
+    );
+    await a.call("update_cart_item", { ...bowl, quantity: 2 });
+    await expect(a.call("add_to_cart", bowl)).rejects.toThrow(
+      "BUDGET_EXCEEDED",
+    );
+    await expect(
+      a.call("replace_cart_item", {
+        old_dish_id: "D9001",
+        dish_id: "D9002",
+        quantity: 1,
+      }),
+    ).rejects.toThrow("ALLERGEN_CONFLICT");
+    expect((await a.call("view_cart", {})).total).toBe(600);
+    expect(
+      (
+        await a.call("replace_cart_item", {
+          old_dish_id: "D9001",
+          dish_id: "D9004",
+          quantity: 1,
+        })
+      ).total,
+    ).toBe(350);
+    expect((await a.call("remove_from_cart", { dish_id: "D9004" })).total).toBe(
+      0,
+    );
+  } finally {
+    await a.close();
+  }
+  for (const [city, diet, id, code] of [
+    ["Pune", "veg", "D9005", "RESTAURANT_CLOSED"],
+    ["Bengaluru", "veg", "D9003", "DIET_VIOLATION"],
+    ["Bengaluru", "jain", "D9004", "DIET_VIOLATION"],
+  ] as const) {
+    const b = await mcpShopper({ ...p, city, diet });
+    try {
+      await expect(b.call("add_to_cart", { dish_id: id })).rejects.toThrow(
+        code,
+      );
+      if (city === "Pune")
+        await expect(
+          b.call("get_menu", { restaurant_id: "R902" }),
+        ).rejects.toThrow(code);
+    } finally {
+      await b.close();
+    }
+  }
+});
+test("MCP concurrent user isolation, stale previews, ownership and REST race", async () => {
+  const token = await issue(),
+    auth = "Bearer " + token;
+  const [a, b] = await Promise.all([connect(token, endpoint), mcpShopper()]);
+  try {
+    const views = () =>
+      Promise.all(
+        [a, b].map((x) => x.call("view_cart", {}).then((r) => r.total)),
+      );
+    await Promise.all([
+      a.call("add_to_cart", bowl),
+      b.call("add_to_cart", { dish_id: "D9004" }),
+    ]);
+    expect(await views()).toEqual([300, 350]);
+    await expect(a.call("add_to_cart", bowl)).rejects.toThrow(
+      "BUDGET_EXCEEDED",
+    );
+    const preview = async () => ({
+      confirmation_id: (await a.call("preview_order", {})).confirmation_id,
+    });
+    const key = await preview();
+    const uid = (await authenticateBearer(auth))?.user_id;
+    expect(
+      (await pool.query("select id from orders where user_id=$1", [uid]))
+        .rowCount,
+    ).toBe(0);
+    await expect(b.call("place_order", key)).rejects.toThrow(
+      "CONFIRMATION_INVALID",
+    );
+    await expect(
+      a.call("place_order", { confirmation_id: "k".repeat(43) }),
+    ).rejects.toThrow("CONFIRMATION_INVALID");
+    for (const args of [
+      {},
+      { ...key, confirmed: true },
+      { ...key, extra_confirmation: true },
+    ])
+      expect((await a.raw("place_order", args)).isError).toBe(true);
+    await a.call("clear_cart", {});
+    await expect(a.call("place_order", key)).rejects.toThrow(
+      "CONFIRMATION_INVALIDATED",
+    );
+    await a.call("switch_restaurant", bowl);
+    const changed = await preview();
+    if (!uid) throw Error();
+    await updateProfile(uid, { budget: 501 });
+    await expect(a.call("place_order", changed)).rejects.toThrow(
+      "PROFILE_CHANGED",
+    );
+    const valid = await preview();
+    const expired = { confirmation_id: "Q".repeat(43) };
+    const { createHash } = await import("node:crypto");
+    const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+    await pool.query(
+      `insert into order_confirmations(user_id,cart_id,restaurant_id,cart_version,profile_version,confirmation_token_digest,order_snapshot,total,requires_extra_confirmation,created_at,expires_at)
+select user_id,cart_id,restaurant_id,cart_version,profile_version,$2,order_snapshot,total,false,now()-interval '5 minutes',now() from order_confirmations where confirmation_token_digest=$1`,
+      [digest(valid.confirmation_id), digest(expired.confirmation_id)],
+    );
+    await expect(a.call("place_order", expired)).rejects.toThrow(
+      "CONFIRMATION_EXPIRED",
+    );
+    const results = await Promise.all([
+      a.raw("place_order", valid).then((r) => !r.isError),
+      a.raw("place_order", valid).then((r) => !r.isError),
+      api
+        .post("/api/orders/place")
+        .set("Authorization", auth)
+        .send(valid)
+        .then((r) => r.status === 200),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const orders = await pool.query("select id from orders where user_id=$1", [
+      uid,
+    ]);
+    expect(orders.rowCount).toBe(1);
+    const order = { order_id: orders.rows[0].id };
+    for (const name of ["track_order", "cancel_order"] as const)
+      await expect(b.call(name, order)).rejects.toThrow("ORDER_NOT_FOUND");
+    expect((await a.call("cancel_order", order)).status).toBe("CANCELLED");
+    await expect(a.call("cancel_order", order)).rejects.toThrow(
+      "ORDER_NOT_CANCELLABLE",
+    );
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+test("MCP browser issuance, independent high-value approval and immediate revocation", async () => {
+  const web = request.agent(app),
+    other = request.agent(app),
+    path = "/api/auth/mcp-tokens";
+  for (const agent of [web, other])
+    await agent
+      .post("/api/auth/register")
+      .send({ ...account(), ...p, budget: 3000 })
+      .expect(201);
+  await web.post("/mcp").send({}).expect(401);
+  await web.post(path).send({}).expect(403);
+  await web.patch("/api/profile").send({ address: "Test street" }).expect(200);
+  const { token } = (
+    await web.post(path).set("Origin", webOrigin).send({}).expect(200)
+  ).body;
+  const [metadata] = (await web.get(path).expect(200)).body;
+  expect(Object.keys(metadata).sort()).toEqual([
+    "created_at",
+    "expires_at",
+    "id",
+    "revoked_at",
+  ]);
+  await api
+    .post(path)
+    .set("Origin", webOrigin)
+    .set("Authorization", "Bearer " + token)
+    .send({})
+    .expect(401);
+  const url = path + "/" + metadata.id;
+  await web.delete(url).send({}).expect(403);
+  const stored = await pool.query(
+    "select token_digest from mcp_tokens where id=$1",
+    [metadata.id],
+  );
+  expect(
+    stored.rows[0].token_digest ===
+      createHash("sha256").update(token).digest("hex"),
+  ).toBe(true);
+  for (let i = 1; i < 10; i++)
+    await web.post(path).set("Origin", webOrigin).send({}).expect(200);
+  await web.post(path).set("Origin", webOrigin).send({}).expect(429);
+  await pool.query(
+    "insert into mcp_tokens(user_id,token_digest,expires_at) select user_id,md5(random()::text)||md5(random()::text),expires_at from mcp_tokens cross join generate_series(1,91) where id=$1",
+    [metadata.id],
+  );
+  expect((await web.get(path).expect(200)).body).toHaveLength(100);
+  expect((await web.get(path + "?page=2").expect(200)).body).toEqual([
+    metadata,
+  ]);
+  await web.get(path + "?page=0").expect(400);
+  await other.delete(url).set("Origin", webOrigin).send({}).expect(404);
+  const a = await connect(token, endpoint);
+  try {
+    await a.call("add_to_cart", { ...bowl, quantity: 7 });
+    const key = {
+      confirmation_id: (await a.call("preview_order", {})).confirmation_id,
+    };
+    await expect(a.call("place_order", key)).rejects.toThrow(
+      "EXTRA_CONFIRMATION_REQUIRED",
+    );
+    await web
+      .post("/api/orders/approve-extra")
+      .set("Origin", webOrigin)
+      .send(key)
+      .expect(200);
+    expect((await a.call("place_order", key)).total).toBe(2100);
+    await web.delete(url).set("Origin", webOrigin).send({}).expect(204);
+    await api
+      .post("/mcp")
+      .set("Authorization", "Bearer " + token)
+      .send({})
+      .expect(401);
+    await expect(a.call("view_cart", {})).rejects.toThrow();
+  } finally {
+    await a.close();
+  }
+});
+
+test("MCP identical RPC IDs and session headers preserve bearer ownership", async () => {
+  await expect(connect("unused", "http://example.invalid/mcp")).rejects.toThrow(
+    "HTTPS",
+  );
+  const tokens = await Promise.all([issue(), issue({ ...p, diet: "nonveg" })]);
+  for (const token of tokens) {
+    const client = await connect(token, endpoint);
+    try {
+      expect(
+        (
+          await client.call("get_menu", {
+            restaurant_id: "R901",
+            diet: "nonveg",
+            allergens: [],
+          })
+        ).items.map((d) => d.dish_id),
+      ).not.toContain("D9002");
+    } finally {
+      await client.close();
+    }
+  }
+  await api
+    .post("/api/cart/items")
+    .set("Authorization", "Bearer " + tokens[0])
+    .send(bowl)
+    .expect(200);
+  async function view(token: string) {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        Origin: webOrigin,
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2025-11-25",
+        "Mcp-Session-Id": "shared",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 42,
+        method: "tools/call",
+        params: { name: "view_cart", arguments: {} },
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    const message = JSON.parse(text.match(/^data: *(.*)$/m)?.[1] ?? text);
+    expect(message.id).toBe(42);
+    return output.view_cart.parse(message.result.structuredContent).total;
+  }
+  expect(await Promise.all(tokens.map(view))).toEqual([300, 0]);
 });
