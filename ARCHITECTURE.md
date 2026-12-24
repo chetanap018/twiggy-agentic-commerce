@@ -7,12 +7,12 @@ flowchart LR
   Next --> REST
   REST --> Commerce
   Commerce --> Drizzle --> PostgreSQL
-  Genie -.-> Orchestrator -.-> MCP
+  Genie --> Orchestrator --> MCP
   External --> MCP
   MCP --> Commerce
 ```
 
-A modular monolith keeps policy in one server process. Root pnpm dependencies share one toolchain and one Drizzle instance. Internal imports use source paths so server compilation emits a single tree. Next currently links to REST. Future Vercel web and persistent Railway API should share a site via custom domains for strict cookies. Configure the exact allowed web origin, TLS, trusted proxy and a shared limiter before scaling. Neon or local PostgreSQL provides durable state.
+A modular monolith keeps policy in one server process. Root pnpm dependencies share one toolchain and one Drizzle instance. Internal imports use source paths so server compilation emits a single tree. Next proxies selected browser routes to Express. Future Vercel web and persistent Railway API should share a site via custom domains for strict cookies. Configure the exact allowed web origin, TLS, trusted proxy and a shared limiter before scaling. Neon or local PostgreSQL provides durable state.
 
 ```mermaid
 erDiagram
@@ -117,4 +117,16 @@ PostgreSQL owns all durable state. HTTP request IDs and JSON-RPC IDs correlate m
 
 Keep the host-only HttpOnly, SameSite=Strict session cookie and Secure in production. Separate Vercel and Railway default domains are cross-site. Browser requests should use a same-origin Next.js server route at /api on the frontend domain. Forward only allowlisted REST routes to a fixed HTTPS Railway upstream. Preserve the verified browser Origin, forward only the session cookie, relay Set-Cookie without Domain and disable caching. Configure WEB_ORIGIN as the exact public frontend origin. Reject untrusted mutation origins before forwarding. Do not synthesize a trusted Origin for arbitrary callers. External MCP clients connect directly to the HTTPS backend.
 
-The trusted orchestrator owns its MCP credential and pending confirmation. Exclude place_order from model-callable actions. Only trusted code may submit the unchanged preview after a later explicit user message and any required browser approval. No proxy or agent is implemented in Day 3. See [cookie semantics](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).
+The trusted orchestrator owns its MCP credential and pending confirmation. Exclude place_order from model-callable actions. Only trusted code may submit the unchanged preview after a separate browser confirmation and any required high-value approval. Day 4 implements this proxy and keeps placement outside the model tool set. See [cookie semantics](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).
+
+## Day 4 local implementation
+
+The web app uses the App Router handler under apps/web/app/api. Browser routes and the external MCP endpoint remain separate. Express owns provider calls, encrypted approvals and turn leases. Saved conversation state is serialized in the existing text column. Each claim uses a conditional UPDATE against the complete previous value and each final write inserts both messages atomically with state. There are no new migrations. The trade-off is bounded conversation state rewritten on every turn and up to 150 seconds of recovery after a crash.
+
+See the [Day 4 data flow and checkout sequence](docs/DAY4.md) for the exact trust boundaries. recent_orders is the fourteenth MCP operation. It reuses the owner-scoped order list and simulator. The model sees a smaller, non-cancelled history and cannot grant consent. The Next proxy does not expose the underlying placement or extra-approval routes.
+
+Dictation and on-demand playback use browser speech APIs. Dictation only edits the draft. Language selection and playback state stay in the frontend. Audio processing may depend on browser vendor services. The timeline displays committed history from authenticated tracking events. Model text cannot advance it. The server records available token counts per completed provider step on an interrupted turn and only estimates cost from final usage totals.
+
+### Provider failure handling
+
+The Google adapter alone owns the retry wrapper. A per-turn budget allows up to two retries of buffered generation requests rejected with HTTP 503. A daily 429 closes a process-local gate through the Pacific day. Provider calls share the turn deadline. No retry wraps an MCP or approval call. Uncertain edits stop generation and trigger a best-effort read of the owner’s cart. The UI refreshes authoritative state after a failure. A validated preview ends model generation and requires separate browser approval. Exact rupee targets live in conversation state, with independent checks on menu candidates and checkout snapshots. See [Day 4 measurements and trade-offs](docs/DAY4.md#publication-review-on-24-december-2026).

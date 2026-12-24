@@ -15,7 +15,7 @@ The development API uses pooled Neon PostgreSQL. Migrations and seeding require 
 1. Completed foundation, auth, profiles and catalogue.
 2. Completed cart edits, safety, preview, atomic checkout, cancellation and simulation.
 3. Completed MCP tools, client and adversarial tests.
-4. Genie through MCP with Vercel AI SDK, Gemini Flash, optional OpenRouter, streaming, approval state, SSE and responsive Tailwind/shadcn UI with Lucide and Motion.
+4. Day 4 Genie through MCP with AI SDK, Gemini Flash, streaming, approval state, SSE, responsive Tailwind UI and Lucide. Read docs/DAY4.md. See the live evidence before retrying paid requests. Daily quota blocked full verification. Never count deterministic or scripted behavior as Gemini success.
 5. All 40 evaluations, failure analysis, deployment and walkthrough.
 
 Run pnpm data:validate, pnpm lint, pnpm typecheck, pnpm test, pnpm test:integration on a disposable database and pnpm build. Update status and AI usage honestly.
@@ -23,3 +23,5 @@ Run pnpm data:validate, pnpm lint, pnpm typecheck, pnpm test, pnpm test:integrat
 Read docs/DAY2.md before adapting commerce to MCP. Preserve the profile lock, wall-clock check and owner scope. Never expose approveExtra or simulator time as tools. Run TEST_UPGRADE=1 pnpm test:integration to exercise the populated Day 1 migration path.
 
 Read docs/DAY3.md for MCP contracts and evidence. Keep both protocol paths tested. Use connect() only from trusted code with a configured endpoint. Keep credentials and confirmations outside model context. Gate actions against current user instructions and the exact preview.
+
+For Day 4 changes, keep session-bound preview ciphertext and handles out of the language model. Use the dedicated test database for both Vitest suites. After building, run pnpm test:browser with Chrome installed. Test harness provider injection belongs only in tests. Do not represent scripted results as live Gemini runs.

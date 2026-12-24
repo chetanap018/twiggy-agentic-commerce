@@ -29,3 +29,13 @@ Codex adapted the existing services to the official SDK, added browser credentia
 ### Day 3 publication review
 
 Codex reviewed local source, SDK schemas and synthetic test behavior, added token pagination and client endpoint validation, aligned MCP allergen schemas, and expanded protocol and ownership regressions. Rechecked Inspector with temporary credentials and documented the future browser boundary. No deployment or publication occurred during that review.
+
+## Day 4 local work
+
+Codex used the frontend-design skill, inspected installed Next.js and AI SDK interfaces and checked Google model and pricing documentation. Codex wrote the orchestration, UI, proxy, instrumentation, tests and documentation, then performed a separate self-review. The tests inject an AI SDK MockLanguageModelV4 provider stream. Model decisions in these runs are scripted. The actual AI SDK tool executor calls the loopback MCP server and disposable PostgreSQL. Browser tests use Chrome via Playwright. The automated suite ran without a real model. The browser test substituted playback functions after capability detection and simulated unavailable APIs in the mobile context.
+
+In a separate opt-in run, Codex used the privately configured Google gemini-3.6-flash through the installed adapter with synthetic dishes and accounts. Genuine streaming, structured search and token metadata were observed. Several subsequent calls failed or timed out. The runner stopped on the daily quota response. See [requests, measured results and pricing assumptions](DAY4.md#live-gemini-verification). No alternate model, official evaluation, billing change or deployment. Codex also revised the edit guards, error reporting, usage recording, tracking and optional speech controls.
+
+## Day 4 publication review
+
+Codex checked the installed SDK interfaces, [Google quota rules](https://aistudio.google.com/docs/rate-limits) and [provider fetch configuration](https://ai-sdk.dev/providers/ai-sdk-providers/google). It added bounded HTTP 503 handling, daily quota suppression, timing measurements, budget enforcement, regression tests and CI coverage. The publication check made one real request with synthetic data. Daily HTTP 429 prevented additional live testing. The 77 passing automated cases are independent of Gemini service availability.

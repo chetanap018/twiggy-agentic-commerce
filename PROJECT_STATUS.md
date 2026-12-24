@@ -2,15 +2,15 @@
 
 ## Current development day
 
-Day 3 of 5 is complete. The repository is [twiggy-agentic-commerce](https://github.com/chetanap018/twiggy-agentic-commerce) on `main`.
+Day 4 is the current development milestone. The published Day 3 baseline is 7089336. The repository is [twiggy-agentic-commerce](https://github.com/chetanap018/twiggy-agentic-commerce) on `main`.
 
 ## Completed functionality
 
-The pnpm workspace contains a minimal Next.js app, 30 REST routes and Streamable HTTP MCP, strict validation, registration and revocable sessions, profile management, isolated evaluation users and catalogue search. Three Drizzle migrations define the relational model and enforce ownership and snapshot constraints. The approved catalogue is stored in Neon development PostgreSQL.
+The pnpm workspace contains a Next.js shopping app, Express REST routes and Streamable HTTP MCP, strict validation, registration and revocable sessions, profile management, isolated evaluation users and catalogue search. Three Drizzle migrations define the relational model and enforce ownership and snapshot constraints. The approved catalogue is stored in Neon development PostgreSQL.
 
 ## Pending functionality
 
-The [Day 2 commerce services and REST API](docs/DAY2.md) are implemented. Browser extra approval is available through REST. Conversation approval is pending. Agent orchestration, conversational UI, evaluations and production deployment are future work.
+The [Day 2 commerce services and REST API](docs/DAY2.md) are implemented. Browser extra approval is available through REST. Day 4 adds the browser UI, orchestration and conversation approvals. Gemini search and streaming worked. Full conversational checkout, competition evaluations and production deployment remain pending.
 
 ## Day 2 verification
 
@@ -48,4 +48,8 @@ The [independent review](docs/REVIEW.md#independent-day-2-review) records the fi
 
 ## Day 3 verification
 
-[Day 3 report](docs/DAY3.md) covers the 13 tools, official SDK client and local Inspector run. All 12 unit and 35 PostgreSQL tests passed locally, including a separate upgrade run. No migration or reseed. Next is trusted Genie orchestration. See [GitHub Actions](https://github.com/chetanap018/twiggy-agentic-commerce/actions) for hosted results by commit.
+[Day 3 report](docs/DAY3.md) covers the 13 tools, official SDK client and local Inspector run. All 12 unit and 35 PostgreSQL tests passed locally, including a separate upgrade run. No migration or reseed. See the Day 4 notes for trusted orchestration. See [GitHub Actions](https://github.com/chetanap018/twiggy-agentic-commerce/actions) for hosted results by commit.
+
+## Day 4 local verification
+
+[Day 4](docs/DAY4.md) adds the authenticated application, MCP-backed orchestration, browser consent, preference memory and SSE. The local suite passed 77 distinct cases including 16 unit, 60 PostgreSQL and one Playwright case covering desktop and mobile. The upgrade rerun passed the same 60. A read-only development query confirmed 120 restaurants and 3,000 dishes. No migration. The configured gemini-3.6-flash returned streamed text, usage and a structured search through MCP. Interruptions, HTTP 503 and daily HTTP 429 prevented full live verification. The [publication check](docs/DAY4.md#publication-review-on-24-december-2026) stopped after one daily quota response. Prioritize genuine checkout, Hinglish, stale preview rejection, impossible constraints and multi-turn changes when quota returns. Voice controls were browser tested. Physical audio and live Hinglish remain unverified. This milestone makes no claim of complete competition verification.

@@ -2,7 +2,15 @@
 
 India AI Open 2026 · Round 2 · AI Engineer Build track
 
-Day 1 provides a TypeScript commerce API for catalogue discovery across six Indian cities. The minimal Next.js page links to the live JSON catalogue. [Day 2 ordering and tracking](docs/DAY2.md) are available through REST. Apply migration 0002 with `pnpm db:migrate` on an existing Day 1 setup. Genie chat, deployment and agent evaluations are planned.
+## Day 4 development milestone
+
+Use Node 22 and pnpm 10.33.2. With the existing database configured, run `pnpm install --frozen-lockfile` then `pnpm dev`. Visit [Twiggy Genie](http://localhost:3000) using the exact WEB_ORIGIN. Create an account, set the address and preferences, then ask Genie or use Browse dishes. Review the exact cart before confirming. Orders over ₹2,000 require another approval. Delivery is simulated.
+
+Set GOOGLE_GENERATIVE_AI_API_KEY privately in the root .env for chat. Without it, the live menu, cart, browser checkout, tracking and credential management still work. Keep Next's API_ORIGIN and WEB_ORIGIN in the server environment if overriding the defaults. MCP_ENDPOINT points to the Express server. No Day 4 migration or seed is needed for an existing Day 3 database.
+
+Optional dictation fills the editable draft. Listen plays a completed reply with Auto, English or Hindi voice selection where supported. Stop or mute playback at any time. Only the approval buttons authorize checkout.
+
+See the [Day 4 walkthrough and 77 passing automated checks](docs/DAY4.md) and [live Gemini results](docs/DAY4.md#live-gemini-verification). Real streaming and search worked. Provider availability and daily quota blocked complete checkout verification. Physical voice testing remains outstanding. The authenticated MCP endpoint offers 14 tools including recent_orders. Official evaluations and deployment are pending.
 
 ## Evaluators and external clients
 
@@ -126,10 +134,12 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm test:integration
+TEST_UPGRADE=1 pnpm test:integration
 pnpm build
+pnpm test:browser
 ```
 
-Integration tests require a dedicated database and login both named twiggy_test. They confirm the server identity before writing, create a random schema, run migrations and fixtures there and remove only that schema. An interrupted process can leave its schema behind. CI supplies a disposable PostgreSQL 17 container. Official validation is a separate explicit check. Format with `pnpm exec prettier --write apps packages tests`.
+Integration tests require a dedicated database and login both named twiggy_test. They confirm the server identity before writing, create a random schema, run migrations and fixtures there and remove only that schema. An interrupted process can leave its schema behind. CI supplies a disposable PostgreSQL 17 container. The browser case uses Chrome and the built Next application. Official validation is a separate explicit check. Format with `pnpm exec prettier --write apps packages tests`.
 
 ## Smoke test in a second zsh terminal
 

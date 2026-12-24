@@ -175,3 +175,42 @@ The labels below identify tests in tests/integration.test.ts. The Inspector and 
 Local checks passed with Node 22.20.0 and pnpm 10.33.2. The CI workflow selects Node 22 and uses a disposable PostgreSQL 17 container. Tests seed synthetic fixtures and require neither Inspector nor private inputs. See [hosted checks](https://github.com/chetanap018/twiggy-agentic-commerce/actions) for the published revision. Per-process throttling, proxy configuration and browser consent UX remain deployment work.
 
 Suggested commits in dependency order are SDK dependencies and lockfile, browser credential service and routes, MCP contracts and transport with client, isolated regressions, then documentation and configuration. Split shared app.ts hunks by concern.
+
+## Day 4 local review
+
+Methodology: a second pass by the implementing assistant over the actual proxy, state claim, model tool definitions, MCP calls, browser controls, error paths and trace payloads. This was a separate review pass, not an independent third-party audit. It included extending the scripted provider cases and Playwright flow after initial implementation.
+
+| Severity | Observation and disposition |
+|---|---|
+| Critical | No confirmed bypass of transactional placement identified. A model response or original ordering message cannot call place_order. |
+| High | The initial model adapter allowed destructive line edits based on a valid dish ID alone. Added current-message intent checks, cart membership and conservative target resolution. A scripted unsolicited removal during search leaves the cart unchanged. Natural-language consent for reversible edits remains heuristic. |
+| Medium | Traces could contain free-text search fields. Omit these and placement credentials, reject recognizable pasted credentials, mask saved address and email patterns in message text. Neither application-generated credentials nor preview delivery details enter model context. |
+| Medium | An explicit allergy list in a previously edited cart could be missing from new suggestions. Search now combines active cart exclusions, diets and effective budget with conversational and profile restrictions. Preview and mutation recheck the menu and Day 2 policies. |
+| Medium | A truncated stream could look complete. The client checks for a done event, refreshes authoritative state and warns before retry. Stop and timeout signals block future calls. An already dispatched write may finish. |
+| Low | A strict ₹599 ceiling blocked a ₹600 quantity at menu eligibility before reaching the transaction. Corrected the regression to verify zero matches and an unchanged ₹300 cart. |
+| Low | The ₹2,100 receipt omitted grouping present on the confirmation control. Both now use Indian number formatting. |
+
+Review coverage includes forged history and flags, wrong owner, concurrent and repeated approval, changed profile/cart, expired preview, exact ₹2,000 boundary, independent extra approval, preference cancellation, bounded loops, provider outage, abort before dispatch, mobile layout and live status changes. No production penetration test, physical audio test, official evaluation or provider billing validation was performed. Review long-running disconnect behavior under production proxies before deployment.
+
+### Day 4 follow-up
+
+The [live runs](DAY4.md#live-gemini-verification) identified a cart edit problem and a provider reliability limit. Review findings and follow-up checks are separate from the competition evaluation.
+
+| Area | Finding and disposition |
+|---|---|
+| Orchestration | An explicit addition followed by a prohibition on placement could leave the cart empty. Narrowly exclude placement prohibitions from edit negation checks. Regression covers both allowed addition and forbidden addition. The model still cannot submit approvals. |
+| Target selection | An exact full dish name was too restrictive for partial references. Require a unique match for a multi-line cart and refuse mismatched targets. Ambiguous standalone quantity references ask one question. A scripted increment in response to an absolute quantity request leaves the cart unchanged. These checks are heuristic. |
+| Provider and instrumentation | Failed turns sometimes lost usage from earlier steps. Preserve available completed-step counts separately on future failures. Never extrapolate their cost. Request minimal thinking on the configured model and surface quota failures without raw provider errors. Live improvements in latency and reliability remain unmeasured. |
+| Browser | Render the outgoing message immediately. Reveal the first tracking snapshot, then let the user control scrolling. Check timeline visibility on both viewports, simulated playback and absence of speech APIs, and the provider failure alert. |
+| Safety | Direct MCP addition of the peanut fixture returned ALLERGEN_CONFLICT. Two concurrent extra approvals produced one success, one conflict and one order in isolated testing. No unauthorized order or confirmed credential exposure was observed. Live prompt injection and high-value behavior remain inconclusive. |
+| Smoke runner | The first outbound scan stopped on an opaque provider signature. Exclude the provider signature field from the text check and detect bounded credential patterns. Do not store raw provider traffic. This check cannot prove absence of all sensitive data. |
+
+The local credential review covered 37 modified or new candidate files, the three sanitized scenario logs outside Git and 18 generated browser JavaScript files. No configured secret values matched. The README scanner hits were the public Neon console link and shell variable references in the Docker example. Reviewed all four synthetic screenshots visually. Environment files containing credentials, build output, logs, dependencies and private catalogue inputs remain outside the candidate set.
+
+### Day 4 publication checks
+
+All 62 baseline cases remained covered. The 15 additional cases exercised quota handling, bounded retries, broken streams, budget boundaries, multi-turn constraints, interrupted replies, lost write responses, duplicate additions and turn deadlines. All 16 unit, 60 PostgreSQL and one browser case passed. All 60 PostgreSQL cases passed again through the populated upgrade path.
+
+The lost-response test discarded an actual MCP add response after the database write. The application reported failure, performed a cart read and left a single ₹300 line. A truncated model finish did not persist a successful reply. An expired turn invalidated the previous approval. Both protocol paths discover the 14 tools. Existing REST and MCP paths remain available. Read-only Neon inspection found 120 restaurants, 3,000 dishes and zero orphaned dishes.
+
+The publication review covered 40 candidate files including the four synthetic screenshots, generated browser JavaScript and local test and smoke logs. The only reviewed database URL and host patterns were shell variable references, the public console link and example hosts used by unit tests. No exposed credentials or unresolved high-severity security regression was identified. This review does not establish hosted production safety. See [the final quota check and measurements](DAY4.md#publication-review-on-24-december-2026).
