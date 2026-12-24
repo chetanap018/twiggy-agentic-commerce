@@ -1,18 +1,12 @@
 import type { ReactNode } from "react";
-export const metadata = { title: "Genie by Twiggy" };
+import "@fontsource-variable/dm-sans";
+import "@fontsource/fraunces/600.css";
+import "./style.css";
+export const metadata = { title: "Twiggy Genie · Your food assistant" };
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body
-        style={{
-          background: "#fffbf3",
-          color: "#24211e",
-          fontFamily: "system-ui",
-          margin: 0,
-        }}
-      >
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
