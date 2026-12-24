@@ -1,3 +1,4 @@
+import { genie } from "./genie/routes.js";
 import { mcp } from "./mcp/transport.js";
 import { commerce } from "./commerce/routes.js";
 import { Failure } from "./commerce/policies.js";
@@ -255,6 +256,7 @@ for (const path of [
     res.json(detail ? result.items[0] : result);
   });
 }
+app.use("/api/genie", genie(origin));
 app.use("/api", commerce(origin));
 app.use((_, res) => fail(res, 404, "NOT_FOUND"));
 const errors: ErrorRequestHandler = (err, _req, res, next) => {
