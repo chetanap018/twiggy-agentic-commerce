@@ -198,3 +198,83 @@ test("a preview has one restaurant, stable item ordering and the tighter ceiling
   expect(effectiveBudget(500, 300)).toBe(300);
   expect(effectiveBudget(300, 500)).toBe(300);
 });
+
+import {
+  generationFetch,
+  quotaGate,
+  type Attempt,
+} from "../apps/server/src/genie/provider.js";
+const generation = { method: "POST", body: "{}" };
+test("daily 429 blocks later generations and never follows a short retry hint", async () => {
+  const gate = quotaGate(),
+    attempts: Attempt[] = [];
+  const send = generationFetch(
+    new AbortController().signal,
+    attempts,
+    gate,
+    async () =>
+      new Response('{"message":"RequestsPerDay. Retry in 3 seconds"}', {
+        status: 429,
+      }),
+  );
+  for (let i = 0; i < 2; i++)
+    expect((await send("https://example.invalid", generation)).status).toBe(
+      429,
+    );
+  expect(gate.blocked()).toBe(true);
+  expect(attempts).toHaveLength(1);
+});
+test("minute 429 returns immediately without latching a daily outage", async () => {
+  const gate = quotaGate(),
+    attempts: Attempt[] = [];
+  const send = generationFetch(
+    new AbortController().signal,
+    attempts,
+    gate,
+    async () => new Response("per minute", { status: 429 }),
+  );
+  expect((await send("https://example.invalid", generation)).status).toBe(429);
+  expect(attempts).toHaveLength(1);
+  expect(gate.blocked()).toBe(false);
+});
+test("503 retries only the buffered generation with bounded backoff and jitter", async () => {
+  const attempts: Attempt[] = [];
+  const send = generationFetch(
+    new AbortController().signal,
+    attempts,
+    quotaGate(),
+    async () => new Response(null, { status: 503 }),
+  );
+  expect((await send("https://example.invalid", generation)).status).toBe(503);
+  expect(attempts).toHaveLength(3);
+  for (const [index, base] of [500, 1000].entries()) {
+    expect(attempts[index].backoff_ms).toBeGreaterThanOrEqual(base);
+    expect(attempts[index].backoff_ms).toBeLessThan(base + 250);
+  }
+  expect(attempts[2].backoff_ms).toBeUndefined();
+});
+test("interrupted streams, network errors and cancellation never replay requests", async () => {
+  let calls = 0;
+  const controller = new AbortController();
+  const send = generationFetch(controller.signal, [], quotaGate(), async () => {
+    calls++;
+    if (calls === 1)
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.error(Error("broken"));
+          },
+        }),
+      );
+    if (calls === 2) throw Error("network");
+    controller.abort();
+    return new Response(null, { status: 503 });
+  });
+  const response = await send("https://example.invalid", generation);
+  await expect(response.text()).rejects.toThrow("broken");
+  await expect(send("https://example.invalid", generation)).rejects.toThrow(
+    "network",
+  );
+  await expect(send("https://example.invalid", generation)).rejects.toThrow();
+  expect(calls).toBe(3);
+});
