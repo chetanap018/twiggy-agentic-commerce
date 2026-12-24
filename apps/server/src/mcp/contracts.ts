@@ -17,6 +17,7 @@ export const filters = z
     max_price: c.positive.describe("Unit price in INR"),
     budget: c.positive.describe("Maximum proposed line cost in INR"),
     quantity: c.quantity.describe("Units for affordability, default one"),
+    min_restaurant_rating: rating,
     min_rating: rating.describe("Minimum dish rating"),
     max_eta: c.positive.describe("Minutes including preparation"),
     spice_level: spice,
@@ -73,6 +74,7 @@ const restrictions = c.restrictions
   .optional();
 const edit = c.add.extend({ restrictions });
 export const input = {
+  recent_orders: z.strictObject({}),
   search_restaurants: filters,
   get_menu: filters.extend({ restaurant_id }),
   add_to_cart: edit.extend({ quantity: c.quantity.default(1) }),
@@ -88,6 +90,7 @@ export const input = {
   switch_restaurant: edit,
 };
 export const output = {
+  recent_orders: z.object({ items: c.tracking.array().max(10) }),
   search_restaurants: page.extend({
     items: restaurant
       .extend({ matching_count: c.positive, dishes: dish.array().max(5) })

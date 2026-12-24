@@ -7,7 +7,7 @@ import { search } from "../search.js";
 import { cartService } from "../commerce/cart.js";
 import { Failure } from "../commerce/policies.js";
 import { previewOrder, placeOrder } from "../commerce/checkout.js";
-import { trackOrder, cancelOrder } from "../commerce/orders.js";
+import { listOrders, trackOrder, cancelOrder } from "../commerce/orders.js";
 import { input, output, type filters } from "./contracts.js";
 
 async function browse(user: Identity, q: z.infer<typeof filters>, id?: string) {
@@ -39,6 +39,7 @@ async function browse(user: Identity, q: z.infer<typeof filters>, id?: string) {
   );
   const dishes = found.items.flatMap((d) =>
     "restaurant" in d &&
+    d.restaurant.rating >= (q.min_restaurant_rating ?? 0) &&
     d.spice_level >= (q.min_spice_level ?? 0) &&
     d.spice_level <= (q.max_spice_level ?? 5)
       ? [{ ...d, dish_id: d.id, estimated_delivery_minutes: d.eta_minutes }]
@@ -187,6 +188,12 @@ export function build(user: Identity, request_id: string) {
     "cancel_order",
     "Cancel an eligible order on user instruction.",
     (q) => cancelOrder(u, q.order_id),
+  );
+  register(
+    "recent_orders",
+    "Read up to ten recent orders including cancellation status.",
+    () => listOrders(u, { page: 1, limit: 10 }),
+    true,
   );
   return server;
 }

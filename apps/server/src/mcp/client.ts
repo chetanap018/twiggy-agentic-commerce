@@ -14,6 +14,8 @@ export async function connect(
   if (
     url.username ||
     url.password ||
+    url.search ||
+    url.hash ||
     (url.protocol !== "https:" &&
       !(
         url.protocol === "http:" &&
@@ -39,9 +41,13 @@ export async function connect(
   });
   const close = () => client.close();
   try {
+    const start = Date.now();
     await client.connect(transport, { timeout });
+    const connected = Date.now();
     const { tools } = await client.listTools({}, { timeout });
     return {
+      connect_ms: connected - start,
+      discovery_ms: Date.now() - connected,
       version: client.getNegotiatedProtocolVersion(),
       tools,
       close,

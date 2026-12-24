@@ -184,3 +184,28 @@ export async function revokeMcp(user: string, id: string) {
       .returning({ id: tokens.id })
   ).length;
 }
+
+// Ephemeral credentials are distinct from a user's external client keys.
+export async function withGenieToken<T>(
+  user_id: string,
+  work: (token: string) => Promise<T>,
+) {
+  const token = randomBytes(32).toString("base64url");
+  const token_digest = digest(token);
+  await db
+    .insert(tokens)
+    .values({
+      user_id,
+      token_digest,
+      expires_at: sql`now()+interval '3 minutes'`,
+    });
+  try {
+    return await work(token);
+  } finally {
+    await db
+      .delete(tokens)
+      .where(
+        and(eq(tokens.user_id, user_id), eq(tokens.token_digest, token_digest)),
+      );
+  }
+}
