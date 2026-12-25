@@ -25,3 +25,7 @@ Read docs/DAY2.md before adapting commerce to MCP. Preserve the profile lock, wa
 Read docs/DAY3.md for MCP contracts and evidence. Keep both protocol paths tested. Use connect() only from trusted code with a configured endpoint. Keep credentials and confirmations outside model context. Gate actions against current user instructions and the exact preview.
 
 For Day 4 changes, keep session-bound preview ciphertext and handles out of the language model. Use the dedicated test database for both Vitest suites. After building, run pnpm test:browser with Chrome installed. Test harness provider injection belongs only in tests. Do not represent scripted results as live Gemini runs.
+
+## Day 5 local handoff
+
+Day 5 uses two Vercel projects and Neon. Migration 0003 is required before serving Vercel traffic. Verify the 97 distinct tests and keep private LAN settings local. Read docs/DAY5.md, docs/EVALUATIONS.md and docs/DEPLOYMENT.md. Preserve the original local run and distinguish incomplete, deterministic, scripted and genuine evidence. The confirmed project permits free quota only. Check available allowance before resuming. Never route approved commerce actions through inference retries. Keep .eval-runs and .deploy-* private. Do not commit, push, deploy to new paid resources or submit without further authorization.

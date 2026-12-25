@@ -39,3 +39,13 @@ In a separate opt-in run, Codex used the privately configured Google gemini-3.6-
 ## Day 4 publication review
 
 Codex checked the installed SDK interfaces, [Google quota rules](https://aistudio.google.com/docs/rate-limits) and [provider fetch configuration](https://ai-sdk.dev/providers/ai-sdk-providers/google). It added bounded HTTP 503 handling, daily quota suppression, timing measurements, budget enforcement, regression tests and CI coverage. The publication check made one real request with synthetic data. Daily HTTP 429 prevented additional live testing. The 77 passing automated cases are independent of Gemini service availability.
+
+## Day 5 local assistance
+
+Codex read the supplied milestone brief and local project, inspected authorized data structure and catalogue feasibility, checked published HEAD and consulted provider and deployment documentation. It wrote the evaluator, instrumentation, deterministic edit and preview changes, regression tests, rate limits, staging and verification scripts, walkthrough, documentation and readiness draft. It also assisted earlier local LAN and sign-in UI edits. The developer confirmed free quota only. Codex ran a genuine Gemini synthetic checkout before and after changes, attempted supplied cases in order, stopped on daily quota, checked the development catalogue read-only and exercised local protocol and browser tests. That initial implementation phase ended before the authorized local commit review. No paid plan, external fallback, public deployment, push, authorship declaration or submission followed. The user must review generated code and explain the design and limitations personally.
+
+## Vercel preparation
+
+Codex reviewed official Express, monorepo, duration and Hobby documentation, prepared two local upload trees, added shared rate counters and a Groq adapter, and ran local checks. No public deployment or live provider result was established.
+
+Codex also performed the final self-review, tightened evaluation consent, added shared-counter and consent regressions, removed machine-specific defaults, corrected documentation and prepared local Git commits with explicit authorization. Hosted CI has not run on those changes.

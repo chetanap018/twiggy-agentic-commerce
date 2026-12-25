@@ -12,7 +12,7 @@ flowchart LR
   MCP --> Commerce
 ```
 
-A modular monolith keeps policy in one server process. Root pnpm dependencies share one toolchain and one Drizzle instance. Internal imports use source paths so server compilation emits a single tree. Next proxies selected browser routes to Express. Future Vercel web and persistent Railway API should share a site via custom domains for strict cookies. Configure the exact allowed web origin, TLS, trusted proxy and a shared limiter before scaling. Neon or local PostgreSQL provides durable state.
+The workspace targets two Vercel projects. twiggy-genie-web runs Next.js. twiggy-genie-api exports Express from apps/server/src/app.ts as a single Node.js function. The local listener is excluded from uploads. Fluid compute can run concurrent requests in one instance. Only the module-level Neon pool and provider backoff hints are reused. Vercel manages idle pool cleanup. Each MCP POST gets its own stateless handler, and each Genie turn connects over public HTTPS with a temporary user credential. The web proxy and API never hold a commerce transaction open across inference.
 
 ```mermaid
 erDiagram
@@ -60,7 +60,7 @@ Haversine uses Earth radius 6371 km. Travel is ceil(km × 60 / 25) minutes plus 
 
 ## Database and transport boundaries
 
-The API verifies that the database responds and that two representative tables are readable before listening. Health is a liveness check after startup. Each process uses up to five pg connections by default. Shutdown stops new requests, drains active requests and closes the pool. A transaction uses a single checked-out connection. Use the direct endpoint for schema changes and tests. The application can use the Neon pooled endpoint without relying on session state.
+The local listener checks six tables before startup. The Vercel function has no listener or startup query. Health reports liveness only. Each process uses up to five pg connections by default. Local shutdown stops new requests, drains active requests and closes the pool. A transaction uses a single checked-out connection. Use the direct endpoint for schema changes and tests. The application can use the Neon pooled endpoint without relying on session state.
 
 REST uses the supplied Authorization header first. Only its absence permits web-cookie lookup. Public catalogue browsing is anonymous when no credential was supplied. An invalid credential returns 401. MCP calls authenticateBearer independently and rejects cookie-only requests. Both sides of the catalogue join project explicit fields. Tool schemas further restrict returned fields. Policy decisions never read free-text descriptions or the validator's outlier report.
 
@@ -115,13 +115,13 @@ PostgreSQL owns all durable state. HTTP request IDs and JSON-RPC IDs correlate m
 
 ## Day 4 browser boundary decision
 
-Keep the host-only HttpOnly, SameSite=Strict session cookie and Secure in production. Separate Vercel and Railway default domains are cross-site. Browser requests should use a same-origin Next.js server route at /api on the frontend domain. Forward only allowlisted REST routes to a fixed HTTPS Railway upstream. Preserve the verified browser Origin, forward only the session cookie, relay Set-Cookie without Domain and disable caching. Configure WEB_ORIGIN as the exact public frontend origin. Reject untrusted mutation origins before forwarding. Do not synthesize a trusted Origin for arbitrary callers. External MCP clients connect directly to the HTTPS backend.
+Keep the host-only HttpOnly, SameSite=Strict session cookie and Secure in production. Treat the two production origins as separate sites. Browser requests should use a same-origin Next.js server route at /api on the frontend domain. Forward only allowlisted REST routes to a fixed HTTPS Vercel upstream. Preserve the verified browser Origin, forward only the session cookie, relay Set-Cookie without Domain and disable caching. Configure WEB_ORIGIN as the exact public frontend origin. Reject untrusted mutation origins before forwarding. Do not synthesize a trusted Origin for arbitrary callers. External MCP clients connect directly to the HTTPS backend.
 
 The trusted orchestrator owns its MCP credential and pending confirmation. Exclude place_order from model-callable actions. Only trusted code may submit the unchanged preview after a separate browser confirmation and any required high-value approval. Day 4 implements this proxy and keeps placement outside the model tool set. See [cookie semantics](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).
 
 ## Day 4 local implementation
 
-The web app uses the App Router handler under apps/web/app/api. Browser routes and the external MCP endpoint remain separate. Express owns provider calls, encrypted approvals and turn leases. Saved conversation state is serialized in the existing text column. Each claim uses a conditional UPDATE against the complete previous value and each final write inserts both messages atomically with state. There are no new migrations. The trade-off is bounded conversation state rewritten on every turn and up to 150 seconds of recovery after a crash.
+The web app uses the App Router handler under apps/web/app/api. Browser routes and the external MCP endpoint remain separate. Express owns provider calls, encrypted approvals and turn leases. Saved conversation state is serialized in the existing text column. Each claim uses a conditional UPDATE against the complete previous value and each final write inserts both messages atomically with state. Migration 0003 adds only shared request counters. The trade-off is bounded conversation state rewritten on every turn and up to 150 seconds of recovery after a crash.
 
 See the [Day 4 data flow and checkout sequence](docs/DAY4.md) for the exact trust boundaries. recent_orders is the fourteenth MCP operation. It reuses the owner-scoped order list and simulator. The model sees a smaller, non-cancelled history and cannot grant consent. The Next proxy does not expose the underlying placement or extra-approval routes.
 
@@ -130,3 +130,34 @@ Dictation and on-demand playback use browser speech APIs. Dictation only edits t
 ### Provider failure handling
 
 The Google adapter alone owns the retry wrapper. A per-turn budget allows up to two retries of buffered generation requests rejected with HTTP 503. A daily 429 closes a process-local gate through the Pacific day. Provider calls share the turn deadline. No retry wraps an MCP or approval call. Uncertain edits stop generation and trigger a best-effort read of the owner’s cart. The UI refreshes authoritative state after a failure. A validated preview ends model generation and requires separate browser approval. Exact rupee targets live in conversation state, with independent checks on menu candidates and checkout snapshots. See [Day 4 measurements and trade-offs](docs/DAY4.md#publication-review-on-24-december-2026).
+
+## Day 5 deployment design and evidence boundary
+
+```mermaid
+flowchart LR
+  B[Browser] -->|session and exact origin| V[Vercel Next proxy]
+  V -->|fixed HTTPS origin| A[Vercel Express]
+  C[External SDK] -->|bearer| M[Vercel /mcp]
+  A --> G[Genie turn lease]
+  G -->|bounded model tools| L[Gemini or Groq]
+  G -->|temporary owner bearer| M
+  M --> S[Shared commerce transactions]
+  A --> S
+  S --> N[(Neon pooled PostgreSQL)]
+  G --> N
+```
+
+These are deployment targets. The evaluator instead uses a loopback Express listener, isolated PostgreSQL schema and authorized catalogue. Only evals reads expected outcomes for scoring. Explicit browser actions travel separately from model calls. The proxy forwards NDJSON and SSE with abort signals. A lost response requires reconciliation before another action.
+
+```mermaid
+stateDiagram-v2
+  Active --> Reviewed: validated locked snapshot
+  Reviewed --> Active: edit or expired authorization
+  Reviewed --> Placed: ordinary confirmation and revalidation
+  Reviewed --> Extra: high value confirmation
+  Extra --> Placed: independent browser approval and placement
+  Placed --> Cancelled: still eligible after catch-up
+  Placed --> Delivered: persisted timed transitions
+```
+
+The conversation lease prevents conflicting saves. Database versions, snapshot comparison and conditional consumption remain necessary when a different client changes the underlying cart. One MCP session per turn simplifies credential isolation at the cost of discovery latency. On Vercel, atomic PostgreSQL upserts coordinate expiring rate counters across replicas. The web proxy authenticates its client IP header using PROXY_SECRET. Direct calls use the platform IP header. Genie MCP requests may share an egress bucket. Each tracking connection performs at most 24 real MCP polls and stops starting polls after 60 seconds. EventSource reconnects for a fresh snapshot until a terminal state or an explicit unavailable event.

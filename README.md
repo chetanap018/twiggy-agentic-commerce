@@ -2,11 +2,31 @@
 
 India AI Open 2026 · Round 2 · AI Engineer Build track
 
-## Day 4 development milestone
+## Day 5 local milestone
+
+Twiggy Genie is a simulated food ordering assistant. Next.js proxies authenticated browser requests to Express. Genie uses Google Gemini or Groq through the AI SDK and an owner-scoped Streamable HTTP MCP client. Shared PostgreSQL transactions enforce commerce policy. See [architecture](ARCHITECTURE.md), [14 tool contracts](docs/DAY3.md) including [recent order memory](docs/DAY4.md), [security review](docs/REVIEW.md) and [AI assistance](docs/AI_USAGE.md).
+
+**Not deployed or ready to submit.** A real Gemini turn on an isolated synthetic catalogue produced a ₹280 preview in 55.032 seconds. A separate test shopper action placed one order in 111 ms. The official catalogue run completed only one clarification before free quota ran out.
+
+| Official run first | Observed |
+|---|---|
+| Supplied / attempted / completed / passed | 40 / 5 / 1 / 1 |
+| Failures / unrun | Three timeouts, one daily quota failure / 35 unrun |
+| Success by intended / attempted / completed | 2.5% / 20% / 100% |
+| Observed constraint violations | 0/5 attempts, insufficient evidence of general compliance |
+| Mean tools / elapsed time across all attempts, including failures | 2.4 / 93.792 seconds |
+| Known input / output tokens | 23,719 / 566, partial |
+| Estimated paid equivalent | $0.01991175 partial, free quota only |
+
+Local verification passed 19 unit, 77 integration and one Playwright test. The same 77 passed the upgrade run. No hosted Day 5 CI was triggered. Use the setup below with a dedicated test database. The selected provider is Google gemini-3.6-flash. Groq is configurable but has no live benchmark. Only one official case completed in 91.386 seconds, below the required 25 cases. Neon development matches migrations 0000–0002. The strict pnpm db:verify check will report migration drift until 0003 is applied separately. Local LAN development is opt-in via DEV_LAN_HOSTS in apps/web/.env.development.local. Use only trusted networks with synthetic accounts. Use pnpm eval:check then pnpm eval:preflight. See [evaluation commands and methodology](docs/EVALUATIONS.md) before using pnpm eval:smoke or pnpm eval:run. EVAL_RUN=first pnpm eval:report reads the private local baseline. No generated requests run in CI.
+
+[Day 5 handoff](docs/DAY5.md) · [Deployment and smoke tests](docs/DEPLOYMENT.md) · [58 walkthrough questions](docs/WALKTHROUGH.md) · [Readiness](docs/SUBMISSION.md)
+
+## Day 4 development milestone (historical)
 
 Use Node 22 and pnpm 10.33.2. With the existing database configured, run `pnpm install --frozen-lockfile` then `pnpm dev`. Visit [Twiggy Genie](http://localhost:3000) using the exact WEB_ORIGIN. Create an account, set the address and preferences, then ask Genie or use Browse dishes. Review the exact cart before confirming. Orders over ₹2,000 require another approval. Delivery is simulated.
 
-Set GOOGLE_GENERATIVE_AI_API_KEY privately in the root .env for chat. Without it, the live menu, cart, browser checkout, tracking and credential management still work. Keep Next's API_ORIGIN and WEB_ORIGIN in the server environment if overriding the defaults. MCP_ENDPOINT points to the Express server. No Day 4 migration or seed is needed for an existing Day 3 database.
+For chat set AI_PROVIDER=google and GOOGLE_GENERATIVE_AI_API_KEY, or AI_PROVIDER=groq, GROQ_API_KEY and a tool-capable AI_MODEL privately in the root .env. Without it, the live menu, cart, browser checkout, tracking and credential management still work. Keep Next's API_ORIGIN and WEB_ORIGIN in the server environment if overriding the defaults. MCP_ENDPOINT points to the Express server. No Day 4 migration or seed is needed for an existing Day 3 database.
 
 Optional dictation fills the editable draft. Listen plays a completed reply with Auto, English or Hindi voice selection where supported. Stop or mute playback at any time. Only the approval buttons authorize checkout.
 
@@ -95,7 +115,11 @@ pnpm dev
 
 A single direct development URI also works with an empty migration variable. The CLI rejects a pooled migration target, mismatched host or database and the reserved test name. Both migration and seed use the direct connection. Remote connections verify certificates. `DB_SSL=auto` selects TLS for remote hosts and honors local sslmode. Only loopback allows disabling TLS. Supported URL parameters are sslmode, channel_binding and application_name. Tests determine TLS independently from their own URL. See [node-postgres SSL configuration](https://node-postgres.com/features/ssl).
 
-Use a restricted runtime role and a separate deployment migration job before production. Set NODE_ENV=production and specify a single HTTPS WEB_ORIGIN without a path or trailing slash. Serve the API and web app on the same site for Strict cookies. Export API_ORIGIN in the Next build environment for a custom API host. The root .env is read by the backend. No AI keys are required.
+## Vercel production plan
+
+Use two projects from this workspace. **twiggy-genie-web** runs Next.js and streams selected same-origin browser requests to **twiggy-genie-api**, the Node.js Express function. Evaluators call POST /api/eval/token on the API origin. External clients and Genie use its public /mcp URL with bearer authentication. Both REST and MCP use the same Neon PostgreSQL transactions.
+
+Follow the [deployment runbook](docs/DEPLOYMENT.md) for free-tier checks, a clean Neon database, migration 0003, protected settings and sanitized CLI deployments. Run pnpm deploy:stage locally. Never upload this working directory. Neither production URL has been verified.
 
 ### Local PostgreSQL
 

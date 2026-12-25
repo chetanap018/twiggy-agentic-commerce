@@ -214,3 +214,29 @@ All 62 baseline cases remained covered. The 15 additional cases exercised quota 
 The lost-response test discarded an actual MCP add response after the database write. The application reported failure, performed a cart read and left a single ₹300 line. A truncated model finish did not persist a successful reply. An expired turn invalidated the previous approval. Both protocol paths discover the 14 tools. Existing REST and MCP paths remain available. Read-only Neon inspection found 120 restaurants, 3,000 dishes and zero orphaned dishes.
 
 The publication review covered 40 candidate files including the four synthetic screenshots, generated browser JavaScript and local test and smoke logs. The only reviewed database URL and host patterns were shell variable references, the public console link and example hosts used by unit tests. No exposed credentials or unresolved high-severity security regression was identified. This review does not establish hosted production safety. See [the final quota check and measurements](DAY4.md#publication-review-on-24-december-2026).
+
+## Day 5 local security review
+
+Scope was source review, local tests, configuration and history pattern checks. No public penetration testing or production load test was performed.
+
+| Severity | Evidence and response | Residual risk |
+|---|---|---|
+| Critical | No confirmed critical finding in this review. No account or billing change. | This is a bounded review. |
+| High | Public chat could consume shared provider quota through many registered sessions. Added production limits of 20 chat turns per owner and 40 project turns per minute in genie/routes.ts. Daily Gemini rejection stops further calls in the process. | A single turn can generate multiple requests. Vercel replicas share PostgreSQL counters. The daily Google cooldown remains instance-local. Do not enable billing without a provider-side budget and shared enforcement. |
+| Medium | Anonymous account issuance and expensive registration shared the broad API allowance. app.ts now limits production evaluation issuance to 60 and login/registration together to 30 per minute per observed address. Health checks bypass the general limiter. | Shared ingress can combine callers. Verify actual Vercel headers and use a narrow trust policy only with verified topology. Isolate monitoring from readiness. |
+| Medium | The frontend previously accepted unchecked upstream configuration. Production rejects malformed origins and non-loopback plaintext HTTP. The development LAN exception requires exact same Host and an explicit allowlist. | Environment administrators control the upstream. Verify exact production domains, no redirects and protected variables. HTTP LAN testing exposes traffic to the network. |
+| Medium | Conversation history persists user text. Delivered address and email scrubbing do not guarantee removal of all sensitive information from model prompts. | Use test profiles, restrict database access and define a retention policy before general public use. |
+| Low | Provider bottlenecks and SSE reconnects can consume rate buckets. Tracking is bounded and sessions are checked repeatedly. | Verify real proxy buffering and connection loss under production load. |
+
+MCP keeps bearer-only authentication, host and origin allowlists, bounded bodies and 300 requests/minute by default. Cookies remain host-only, Strict, HttpOnly and Secure in production. Expiry, revocation, competing shoppers, stale carts, price changes, extra approval and replay are tested against local PostgreSQL. The new direct transport matrix covers saved diet, six allergen classes and combined exclusions, forged fields, exact and strict budget boundaries, expired credentials and a real cookie-only request. A separate external process exercises both SDK modes. Two middleware instances raced against the same PostgreSQL bucket in a local regression. Production load remains untested.
+
+A pattern scan of tracked and proposed text plus local Git history found one repeated-character dummy confirmation example in docs/DAY3.md. No confirmed credential disclosure in that scan. The check cannot certify the absence of every secret. Raw catalogue, test cluster, local evidence and deployment copies are ignored. The immutable local evidence directory should stay private.
+
+### Final pre-commit review
+
+Codex performed a separate review pass over the local diff, new files, saved aggregate evidence and historical Git blobs. This was a self-review, without an independent human audit. It traced user identity through REST and MCP, checked approval consumption and mutation guards, compared the catalogue and journal read-only, and ran local tests including scripted browser flows.
+
+- Critical — No confirmed unauthorized placement, cross-user access or secret disclosure found within the reviewed scope.
+- High — The shared provider quota remains exhaustible despite request limits. Keep billing disabled. Apply migration 0003 before using shared counters on Vercel.
+- Medium — The isolated evaluator used to accept an order keyword anywhere as consent. It now requires an affirmative leading request and rejects common negative or conditional instructions. This heuristic still requires manual review. The scoring report command now reads evidence without overwriting the baseline summary.
+- Low — Development LAN addresses were moved to ignored configuration. The standalone server defaults to loopback. Public SSE reconnects and independent Inspector access remain unverified.
