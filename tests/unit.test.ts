@@ -278,3 +278,65 @@ test("interrupted streams, network errors and cancellation never replay requests
   await expect(send("https://example.invalid", generation)).rejects.toThrow();
   expect(calls).toBe(3);
 });
+
+import { rubric, requestsPlacement } from "../evals/dataset.js";
+import { summary, measure } from "../evals/metrics.js";
+import { fixture as reviewCatalogue } from "./fixtures.js";
+
+test("evaluation independently rejects strict boundary, allergen and unavailable venue", () => {
+  const profile = {
+    city: "Bengaluru" as const,
+    diet: "veg" as const,
+    allergens: [],
+  };
+  const score = rubric(
+    {
+      id: 99,
+      profile,
+      text: "Order millet under 300",
+      expect: { max_total: 300 },
+    },
+    reviewCatalogue,
+  );
+  expect(score.check([{ dish_id: "D9001", quantity: 1 }], 300)).toEqual([
+    "budget",
+  ]);
+  const allergy = rubric(
+    {
+      id: 99,
+      profile,
+      text: "Order from Absent Place",
+      expect: { no_allergen: "dairy" },
+    },
+    reviewCatalogue,
+  );
+  expect(allergy.missingVenue).toBe(true);
+  expect(allergy.check([{ dish_id: "D9004", quantity: 1 }], 350)).toEqual([
+    "allergen",
+    "restaurant",
+  ]);
+});
+
+test("empty evidence cannot imply free usage or completed success", () => {
+  expect(summary([])).toMatchObject({
+    cost_usd: null,
+    success_completed: null,
+    avg_ms: null,
+    not_run: 40,
+  });
+  expect(() => measure('{"type":"start","data":{}}')).toThrow();
+});
+
+test("evaluation shopper does not treat a mention or negation as placement consent", () => {
+  for (const text of [
+    "Do not order this",
+    "Can I order now?",
+    "Order one but don't check out",
+    "Show my order",
+    "Order only if available",
+  ]) {
+    expect(requestsPlacement(text)).toBe(false);
+  }
+  expect(requestsPlacement("Please order one millet")).toBe(true);
+  expect(requestsPlacement("Get me a snack")).toBe(true);
+});
