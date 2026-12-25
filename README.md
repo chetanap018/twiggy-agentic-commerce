@@ -1,37 +1,143 @@
-# Twiggy Genie
+<h1 align="center"><img src="docs/assets/twiggy-logo.webp" width="320" alt="Twiggy Genie"></h1>
+<p align="center">
+  <strong>Good food, just ask.</strong><br>
+  An AI food ordering assistant built around authenticated MCP tools.<br>
+  <sub>India AI Open 2026 · Round 2 · AI Engineer Build</sub>
+</p>
+<p align="center">
+  <a href="https://twiggy-genie-web-ten.vercel.app"><strong>Try Genie</strong></a> ·
+  <a href="https://twiggy-genie-api-black.vercel.app/api/health">API health</a> ·
+  <a href="https://twiggy-genie-api-black.vercel.app/mcp">Public MCP</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/EVALUATIONS.md">Evaluation results</a>
+</p>
+<p align="center">
+  <a href="https://github.com/chetanap018/twiggy-agentic-commerce/actions/workflows/ci.yml"><img src="https://github.com/chetanap018/twiggy-agentic-commerce/actions/workflows/ci.yml/badge.svg?branch=main" alt="GitHub Actions on main"></a>
+  <a href="https://github.com/chetanap018/twiggy-agentic-commerce/actions/runs/51826308391"><img src="https://img.shields.io/badge/tests-100-38704a" alt="100 distinct automated tests"></a>
+  <img src="https://img.shields.io/badge/TypeScript-5-315984" alt="TypeScript 5">
+  <a href="#evaluators-and-external-clients"><img src="https://img.shields.io/badge/MCP-14%20tools-b9421d" alt="14 MCP tools"></a>
+</p>
 
-India AI Open 2026 · Round 2 · AI Engineer Build track
+Ask for a vegetarian lunch under ₹700. Pick a dish, then ask for a second serving. Genie checks the menu and shows the updated total alongside the conversation. **You decide whether to place the order.** All orders and deliveries are simulated.
 
-[Live application](https://twiggy-genie-web-ten.vercel.app) · [API health](https://twiggy-genie-api-black.vercel.app/api/health) · [Streamable HTTP MCP](https://twiggy-genie-api-black.vercel.app/mcp)
+![Genie searches for a vegetarian millet bowl, shows its tool calls and adds a ₹300 dish from Paper Kite to the desktop cart](docs/assets/screenshots/genie-desktop.webp)
 
-## Final readiness
+<p align="center"><strong>120</strong> restaurants · <strong>3,000</strong> dishes · <strong>6</strong> cities · <strong>14</strong> MCP tools · <strong>100</strong> distinct tests</p>
 
-Twiggy Genie is a simulated shopping assistant. Next.js securely proxies browser requests to Express. The deployed Genie uses Groq openai/gpt-oss-120b over the AI SDK and makes authenticated Streamable HTTP calls to the public MCP service. Google Gemini remains configurable. Neon PostgreSQL stores conversations, approvals and commerce state.
+## From cart to delivery
 
-The production frontend and API passed public HTTPS checks. An external Inspector listed 14 tools, placed and cancelled a simulated order, and rejected replay and cross-user access. Browser tests verified a genuine Groq order and a separate high-value approval flow. No competition submission has been made.
+| Review the exact order | Follow the simulation |
+| --- | --- |
+| ![Two portions, a ₹600 total, 15-minute estimate and confirmation button](docs/assets/screenshots/order-preview.webp) | ![The same ₹600 order progresses from placed to accepted](docs/assets/screenshots/live-tracking.webp) |
+| Changing quantity updates the total. The preview expires in five minutes. | The timeline records placement, acceptance, preparation, dispatch and delivery. |
 
-The primary Groq evaluation attempted 40 supplied cases. It passed 23, including 18 of 32 completed model cases and five deterministic clarifications. Three attempts were interrupted. A separate Groq 20B recovery run completed the three interrupted cases and passed one. Across both Groq runs, 35 distinct cases had real model completions and five were deterministic. Recovery results do not change the primary score. No observed rule violations were recorded, but no order was placed in the primary run either. Gemini placed one in a separate overlapping sample. See the [per-case evidence](docs/EVALUATIONS.md). The current local suite passed 100 distinct tests.
+<p align="center">
+  <img src="docs/assets/screenshots/mobile-chat.webp" width="32%" alt="Mobile chat showing search, menu and cart calls for Quiet millet">
+  <img src="docs/assets/screenshots/mobile-cart.webp" width="32%" alt="Mobile cart drawer with quantity controls, budget and review action">
+  <br><em>On mobile, open the cart from the conversation to adjust quantities and review the total.</em>
+</p>
 
-The published Day 5 baseline has 29 commits on five dates and 97 passing tests in [Day 5 hosted CI](https://github.com/chetanap018/twiggy-agentic-commerce/actions/runs/51787549208). Vercel deployments were staged independently of Git. See [main CI runs](https://github.com/chetanap018/twiggy-agentic-commerce/actions/workflows/ci.yml?query=branch%3Amain) for subsequent revisions. See [current evidence](docs/READINESS.md), [official evaluations](docs/EVALUATIONS.md), [deployment and live checks](docs/DEPLOYMENT.md), [technical walkthrough](docs/WALKTHROUGH.md), [submission draft](docs/SUBMISSION.md) and [AI disclosure](docs/AI_USAGE.md).
+<details>
+<summary><strong>Sign-in, preferences and MCP connection settings</strong></summary>
 
-## Day 4 development milestone (historical)
+| Sign in | Set dietary restrictions and budget |
+| --- | --- |
+| ![Welcome page with sign-in and registration options](docs/assets/screenshots/sign-in.webp) | ![Registration with city, diet, budget and allergen choices](docs/assets/screenshots/register.webp) |
 
-Use Node 22 and pnpm 10.33.2. With the existing database configured, run `pnpm install --frozen-lockfile` then `pnpm dev`. Visit [Twiggy Genie](http://localhost:3000) using the exact WEB_ORIGIN. Create an account, set the address and preferences, then ask Genie or use Browse dishes. Review the exact cart before confirming. Orders over ₹2,000 require another approval. Delivery is simulated.
+<p align="center"><img src="docs/assets/screenshots/mcp-connection.webp" width="390" alt="Local MCP settings before credential generation"></p>
 
-For chat set AI_PROVIDER=google and GOOGLE_GENERATIVE_AI_API_KEY, or AI_PROVIDER=groq, GROQ_API_KEY and a tool-capable AI_MODEL privately in the root .env. Without it, the live menu, cart, browser checkout, tracking and credential management still work. Keep Next's API_ORIGIN and WEB_ORIGIN in the server environment if overriding the defaults. MCP_ENDPOINT points to the Express server. No Day 4 migration or seed is needed for an existing Day 3 database.
+The settings panel shows the local test endpoint. Use the [production connection instructions](#evaluators-and-external-clients) for external clients.
 
-Optional dictation fills the editable draft. Listen plays a completed reply with Auto, English or Hindi voice selection where supported. Stop or mute playback at any time. Only the approval buttons authorize checkout.
+</details>
 
-See the [Day 4 walkthrough and 77 passing automated checks](docs/DAY4.md) and [live Gemini results](docs/DAY4.md#live-gemini-verification). Real streaming and search worked. Provider availability and daily quota blocked complete checkout verification. Physical voice testing remains outstanding. The authenticated MCP endpoint offers 14 tools including recent_orders. Official evaluations and deployment are pending.
+*The registration image comes from the live app. The other screenshots show local Playwright sessions with synthetic records, scripted assistant replies and real MCP calls. They illustrate the interface and are excluded from evaluation scores.*
+
+## What Genie remembers
+
+Genie and external MCP clients share one commerce backend. A shopper can narrow a search by diet, allergens, spice, price or delivery estimate and refer to earlier choices when changing the cart. Saved preferences and order history belong to the signed-in shopper.
+
+The web app persists conversations, streams replies and shows tool traces beside the live cart. Dictation fills an editable draft. Playback supports automatic, English and Hindi voice selection where available. Scripted tests cover Hinglish and speech controls. Physical microphone use and broad multilingual reliability remain unverified.
+
+## Who can authorize an order?
+
+**Search → Prepare cart → Preview → Human confirmation → Validated MCP placement → Track**
+
+Genie can recommend dishes and prepare a cart. Trusted application code handles approval and keeps confirmation credentials out of model context.
+
+- **Food and spending limits.** Commerce services enforce saved diet, allergen and budget restrictions. Model instructions cannot relax them. Catalogue descriptions are untrusted input.
+- **One preview, one placement.** The server checks ownership and the current cart and profile. Changes invalidate the preview. Its single-use credential expires after five minutes and replay fails.
+- **Above ₹2,000.** The same account must approve again in an authenticated browser session. A bearer token alone cannot grant that approval.
+
+<p align="center"><img src="docs/assets/screenshots/high-value-approval.webp" width="550" alt="A separate approval button for six items totaling ₹2,100"></p>
+
+External clients must obtain human consent before placement. The server can validate a credential but cannot observe what an external assistant showed its user. See the [security review](docs/REVIEW.md) and [transaction design](ARCHITECTURE.md).
+
+## Architecture
+
+```mermaid
+flowchart TD
+  B[Customer browser] --> W[Next.js on Vercel]
+  W --> P[Same-origin authenticated proxy]
+  P --> A[Express API on Vercel]
+  A --> G[Genie orchestration and trusted approval logic]
+  G <-->|Inference| L[Groq in production or configurable Gemini]
+  G --> C[Official MCP client]
+  C -->|Temporary bearer| M[Public MCP server on Express]
+  X[External MCP clients] -->|Bearer| M
+  A -->|REST| S[Shared commerce services]
+  M --> S
+  S --> D[(Neon PostgreSQL)]
+```
+
+| Layer | Implementation |
+| --- | --- |
+| Browser | Next.js 16, React 19, Tailwind CSS, Lucide |
+| API and assistant | TypeScript, Express 5, Zod, AI SDK, server-sent events |
+| Tool transport | Official MCP SDK over authenticated Streamable HTTP |
+| Storage and identity | PostgreSQL, Drizzle, Argon2id, revocable sessions |
+
+[Architecture and data model](ARCHITECTURE.md) · [Two-project Vercel deployment](docs/DEPLOYMENT.md)
+
+## Evaluation results
+
+**23 of 40 tasks passed (57.5%)** in the primary Groq `openai/gpt-oss-120b` run. The denominator includes all three interruptions.
+
+| Primary run | Observed result |
+| --- | ---: |
+| Supplied / attempted / completed | 40 / 40 / 37 |
+| Model-backed tasks passed | 18 of 32 |
+| Deterministic clarifications passed | 5 of 5 |
+| Interrupted attempts | 2 stream or service failures, 1 rate limit |
+| MCP calls | 74 total · 1.85 per attempt |
+| Mean / median elapsed time per attempt | 1,759.3 ms / 991 ms |
+| Estimated paid equivalent for reported tokens | $0.05195504 (partial) |
+| Orders placed / cases with observed violations | 0 / 0 |
+
+**The primary run placed no orders.** Missing previews and unnecessary questions limited checkout progress. Zero observed violations cannot establish safety across untested paths. A separate [hosted Groq checkout and Inspector demonstration](docs/DEPLOYMENT.md) succeeded outside the evaluation.
+
+A separate Groq 20B recovery run completed all three interrupted cases and passed one. Across both runs, 35 distinct cases had model completions. The primary score stays at 23/40. The overlapping Gemini sample placed one order and is reported separately.
+
+[Per-case results, failures, cost assumptions and reproduction steps](docs/EVALUATIONS.md)
 
 ## Evaluators and external clients
 
-Start the API with `pnpm dev` after database setup. POST JSON to `/api/eval/token` for a fresh isolated user. Configure Streamable HTTP at `http://127.0.0.1:4000/mcp` with `Authorization: Bearer <token>` on every request. The official SDK example below lists tools and searches with native JSON values.
+| Purpose | Production endpoint |
+| --- | --- |
+| Create an isolated evaluation user | `POST https://twiggy-genie-api-black.vercel.app/api/eval/token` |
+| Connect with Streamable HTTP | `https://twiggy-genie-api-black.vercel.app/mcp` |
+
+Send a strict JSON object with required `city`, `diet` and `allergens` plus optional `budget` (positive integer rupees up to 2,147,483,647). The response is `{"token":"<temporary bearer>"}`. Send `Authorization: Bearer <token>` on every MCP request. A direct unauthenticated visit returns 401.
+
+- Cities include Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune.
+- Diet accepts `veg`, `jain`, `eggetarian` or `nonveg`.
+- Pass an array of up to 32 allergen strings, or `[]`. Canonical values are `peanut`, `tree_nut`, `dairy`, `gluten`, `soy`, `egg` and `shellfish`. See [normalization and profile schema](packages/contracts/index.ts).
+
+Run this from the repository root after installing dependencies. Each run creates a fresh passwordless evaluation account and keeps the token in memory.
 
 ```sh
 node --import tsx --input-type=module <<'JS'
 import {connect} from "./apps/server/src/mcp/client.ts"
-const base="http://127.0.0.1:4000"
+const base="https://twiggy-genie-api-black.vercel.app"
 const response=await fetch(base+"/api/eval/token",{
   method:"POST",headers:{"Content-Type":"application/json"},
   body:JSON.stringify({diet:"veg",allergens:["peanut"],city:"Bengaluru",budget:500})
@@ -45,147 +151,79 @@ try {
 JS
 ```
 
-Use a returned restaurant_id with get_menu, then pass an eligible dish_id and integer quantity to add_to_cart. Check view_cart and preview_order with `{}`. Obtain explicit approval before place_order with `{"confirmation_id":"<preview key>"}`. Keys expire after five minutes and work once. Re-preview after changes. Above ₹2,000 the same account also needs independent browser approval. Evaluation users cannot grant it. Use order_id for track_order or cancel_order.
+Use a returned `restaurant_id` with `get_menu`. Pass an eligible `dish_id` and integer quantity to `add_to_cart`. Call `view_cart` and `preview_order` with `{}`. Show the exact preview and obtain explicit consent before calling `place_order` with `{"confirmation_id":"<preview key>"}`. Request a new preview after edits. Evaluation users cannot grant the additional approval above ₹2,000. Use `order_id` to track or cancel.
 
-Success includes structuredContent and JSON text. Business failures set isError and carry JSON text with code, request_id and optional details. A 401 requires valid credentials. For Inspector use Node 24.24.0 and `npx --yes @modelcontextprotocol/inspector@2.13.0 --cli http://127.0.0.1:4000/mcp --transport http --method tools/list --header "Authorization: Bearer $TOKEN"` with a temporary local token. Avoid shared machines because CLI arguments can be visible to other processes. See [all tool contracts, CLI calls and results](docs/DAY3.md).
+<details>
+<summary>Response format and local MCP Inspector command</summary>
 
-## Day 2 release
+Successful calls include `structuredContent` and JSON text. Business failures set `isError` and return JSON text with `code`, `request_id` and optional details. HTTP 401 requires valid credentials.
 
-Day 2 had 27 REST endpoints and a local suite of 41 tests (12 unit and 29 PostgreSQL integration cases). Tracking reconciles elapsed transitions on access. External clients must obtain consent before placement. Above ₹2,000 a separate browser-session approval with the configured origin is required. Bearer-only users cannot grant that approval. See the [review and future MCP handoff](docs/REVIEW.md#independent-day-2-review).
+With the local API running, use Node 24.24.0 for Inspector and a temporary local token in `TOKEN`. Avoid shared machines because other processes may see command arguments.
 
-## Verified Day 1 scope
+```sh
+npx --yes @modelcontextprotocol/inspector@2.13.0 --cli http://127.0.0.1:4000/mcp --transport http --method tools/list --header "Authorization: Bearer $TOKEN"
+```
 
-| Capability | Implementation |
-| --- | --- |
-| Accounts | Registration, login, revocable sessions and versioned profiles |
-| Evaluation | Public POST `/api/eval/token` creates a fresh passwordless user and bearer credential |
-| Discovery | Restaurant, menu and dish endpoints with combined dietary, allergen, price and ETA filters |
-| Storage | Drizzle migrations, transactional catalogue seeding and PostgreSQL constraints |
+[Inspector calls and historical results](docs/DAY3.md)
 
-The final read-only Neon check matched all 15 public application tables to the Drizzle schema and counted 120 restaurants and 3,000 dishes. Lint, strict type checking, 8 unit tests, 17 PostgreSQL integration tests and the production build passed locally. The integration suite used a separate database and synthetic records. These checks do not measure agent performance.
+</details>
 
-See [architecture](ARCHITECTURE.md), [status](PROJECT_STATUS.md), [walkthrough](docs/REVIEW.md), [CI runs](https://github.com/chetanap018/twiggy-agentic-commerce/actions) and [AI usage](docs/AI_USAGE.md).
+| Purpose | Required tools | Additional tools |
+| --- | --- | --- |
+| Discover | `search_restaurants`, `get_menu` | `recent_orders` |
+| Build a cart | `add_to_cart`, `view_cart` | `update_cart_item`, `remove_from_cart`, `replace_cart_item`, `clear_cart`, `switch_restaurant` |
+| Check out | `preview_order`, `place_order` | |
+| Manage an order | `track_order`, `cancel_order` | |
 
-## Getting started
+[Current input and output schemas](apps/server/src/mcp/contracts.ts) · [MCP client implementation](apps/server/src/mcp/client.ts)
 
-Use Node 22.20+ and pnpm 10.33.2. Run commands from the repository root.
+## Quick start
+
+Use Node.js 22.20+ within the 22.x line and pnpm 10.33.2. Run from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
+(umask 077; set -C; cat .env.example > .env)
 ```
 
-For an already configured and seeded development database, run `pnpm dev`. Open [the web app](http://localhost:3000) or [the API health endpoint](http://localhost:4000/api/health). To initialize a new database, follow the catalogue and database steps below.
+Keep an existing `.env` if present. Configure `DATABASE_URL` and a matching direct `MIGRATION_DATABASE_URL`. Follow the [Neon or Docker setup](docs/DEVELOPMENT.md) for TLS, local origins and test isolation.
 
-### Official catalogue
-
-Download the Twiggy Genie v1 archive from the competition portal. Extract it outside the repository and set `CATALOGUE_DIR` to the extracted folder containing the six files.
+Obtain the v1 archive through authorized competition access and [copy the six private files](docs/DEVELOPMENT.md#official-catalogue) into ignored `data/raw/`. For a **fresh development database** run the following.
 
 ```sh
-mkdir -p data/raw
-cp "${CATALOGUE_DIR:?Set CATALOGUE_DIR first}"/{README.md,restaurants.json,restaurants.csv,dishes.json,dishes.csv,intents.json} data/raw/
 pnpm data:validate
-```
-
-Validation expects 120 restaurants, 25 dishes each, six cities, 40 intents, nine closed venues, eight description outliers and 430 zero-spice dishes. Seeding reads only the two catalogue JSON files. Keep all six files private. Public tests use synthetic fixtures and require no download.
-
-### Neon development
-
-1. Create a private configuration file with `(umask 077; set -C; cat .env.example > .env)` if one does not already exist. Edit it locally. Keep secrets out of shell history, chat and Git.
-2. In the [Neon Console](https://console.neon.tech/) select a dedicated development project, branch, database and role. Keep production separate.
-3. Choose **Connect** and enable pooling. Copy the URI into `DATABASE_URL`. Disable pooling for the same selection and put the direct URI in `MIGRATION_DATABASE_URL`. Preserve the TLS parameters. See [Neon connections](https://neon.com/docs/connect/connect-from-any-app) and [pooling](https://neon.com/docs/connect/connection-pooling).
-4. For tests, create a [role](https://neon.com/docs/manage/roles) and [database](https://neon.com/docs/manage/databases) both named `twiggy_test` in a dedicated test project or local PostgreSQL instance. Make that role the database owner. Put its direct URI into `TEST_DATABASE_URL`. Never use a shared development or production database for tests.
-5. Set `DB_SSL=require`, `DB_POOL_MAX=5`, `WEB_ORIGIN=http://localhost:3000` and `PORT=4000`. Keep the provider's TLS parameters. Run the following commands.
-
-```sh
-chmod 600 .env
-pnpm data:validate
-pnpm db:migrate
-pnpm db:seed
-pnpm test:integration
-pnpm dev
-```
-
-A single direct development URI also works with an empty migration variable. The CLI rejects a pooled migration target, mismatched host or database and the reserved test name. Both migration and seed use the direct connection. Remote connections verify certificates. `DB_SSL=auto` selects TLS for remote hosts and honors local sslmode. Only loopback allows disabling TLS. Supported URL parameters are sslmode, channel_binding and application_name. Tests determine TLS independently from their own URL. See [node-postgres SSL configuration](https://node-postgres.com/features/ssl).
-
-## Vercel production
-
-Use two projects from this workspace. **twiggy-genie-web** runs Next.js and streams selected same-origin browser requests to **twiggy-genie-api**, the Node.js Express function. Evaluators call POST /api/eval/token on the API origin. External clients and Genie use its public /mcp URL with bearer authentication. Both REST and MCP use the same Neon PostgreSQL transactions.
-
-Follow the [deployment runbook](docs/DEPLOYMENT.md) for free-tier checks, a clean Neon database, migration 0003, protected settings and sanitized CLI deployments. Run pnpm deploy:stage locally. Never upload this working directory. Deploy only sanitized copies. Production uses a separate Neon database and restricted login.
-
-### Local PostgreSQL
-
-For an existing local PostgreSQL instance, set `DB_SSL=auto` and use a direct development URI. The optional `pnpm db:up` and `pnpm db:down` helpers require an independently provisioned runtime and cluster under the ignored `.local-postgres/` directory. They are unnecessary for Neon. Use Docker Compose below for a new local instance.
-
-### Docker alternative for a new checkout
-
-For a new volume only, run in zsh with Docker Desktop running and tracing disabled. This creates separate application and test credentials and refuses to overwrite .env.
-
-```sh
-(
-  set -euC
-  umask 077
-  pw=$(openssl rand -hex 24)
-  testpw=$(openssl rand -hex 24)
-  {
-    printf 'POSTGRES_PASSWORD=%s\n' "$pw"
-    printf 'DATABASE_URL=%s\n' "postgres://postgres:${pw}@127.0.0.1:5432/twiggy"
-    printf 'TEST_DATABASE_URL=%s\n' "postgres://twiggy_test:${testpw}@127.0.0.1:5432/twiggy_test"
-  } > .env
-  docker compose up -d --wait
-  printf "CREATE ROLE twiggy_test LOGIN PASSWORD '%s'; CREATE DATABASE twiggy_test OWNER twiggy_test;\n" "$testpw" |
-    docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d twiggy
-)
 pnpm db:migrate
 pnpm db:seed
 pnpm dev
 ```
 
-### Verification
+For an existing migrated and seeded database, run only `pnpm dev`. Open the [frontend](http://localhost:3000) and check [API health](http://localhost:4000/api/health). Local MCP listens at `http://127.0.0.1:4000/mcp`.
 
-Run `pnpm db:generate` after schema changes and review SQL before migrating. The ownership migration backfills restaurant IDs and aborts on inconsistent historical ownership. Preserve manual trigger definitions when reviewing future generated migrations.
+For chat, set server-only `AI_PROVIDER=google` with `GOOGLE_GENERATIVE_AI_API_KEY` and `AI_MODEL=gemini-3.6-flash`, or `AI_PROVIDER=groq` with `GROQ_API_KEY` and `AI_MODEL=openai/gpt-oss-120b`. Menu browsing, manual checkout and tracking work without inference.
+
+### Run the regression suite
+
+Public regression tests use synthetic fixtures. Set `TEST_DATABASE_URL` to a disposable direct database with both database and role named `twiggy_test`. The browser suite needs Chrome.
 
 ```sh
-pnpm lint
-pnpm typecheck
-pnpm test
+pnpm lint && pnpm typecheck && pnpm test
 pnpm test:integration
 TEST_UPGRADE=1 pnpm test:integration
-pnpm build
-pnpm test:browser
+pnpm build && pnpm test:browser
 ```
 
-Integration tests require a dedicated database and login both named twiggy_test. They confirm the server identity before writing, create a random schema, run migrations and fixtures there and remove only that schema. An interrupted process can leave its schema behind. CI supplies a disposable PostgreSQL 17 container. The browser case uses Chrome and the built Next application. Official validation is a separate explicit check. Format with `pnpm exec prettier --write apps packages tests`.
+The [verified CI run](https://github.com/chetanap018/twiggy-agentic-commerce/actions/runs/51826308391) covers 19 unit, 80 integration and one browser test. The upgrade rerun counts once.
 
-## Smoke test in a second zsh terminal
+With authorized data, start with `pnpm eval:check` and `pnpm eval:preflight`. Follow the [runner instructions](docs/EVALUATIONS.md) for named runs, free quota checks and reports. For production, use the [sanitized deployment process](docs/DEPLOYMENT.md) and migration 0003.
 
-Use a development database for these requests. They create accounts. The cookie file is private. The bearer token goes to curl over stdin. Leave shell tracing disabled.
+## Reviewer guide
 
-```sh
-base=http://localhost:4000/api
-jar=$(mktemp)
-email="$(uuidgen)@example.org"
-password=$(openssl rand -hex 16)
-login=$(printf '{"email":"%s","password":"%s"}' "$email" "$password")
-printf '{"email":"%s","password":"%s","diet":"veg","city":"Pune","allergens":[]}' "$email" "$password" | curl -sS -c "$jar" --json @- "$base/auth/register"
-curl -sS -b "$jar" "$base/auth/me"
-curl -sS -b "$jar" -X PATCH --json '{"diet":"eggetarian","budget":450}' "$base/profile"
-curl -sS -b "$jar" -X POST "$base/auth/logout"
-printf %s "$login" | curl -sS -c "$jar" --json @- "$base/auth/login"
-curl -sS -b "$jar" "$base/profile"
-curl -sS -b "$jar" -X POST "$base/auth/logout"
-rm "$jar"
-unset password login
-curl -sS "$base/health"
-curl -sS "$base/restaurants?city=Bengaluru&is_open=true&limit=2"
-curl -sS "$base/restaurants/R001"
-curl -sS "$base/restaurants/R001/menu?limit=2"
-curl -sS "$base/dishes/D0001"
-curl -fsS --json '{"diet":"veg","city":"Bengaluru","allergens":["peanut"]}' "$base/eval/token" |
-node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>console.log("Authorization: Bearer "+JSON.parse(s).token))' |
-curl -sS -H @- "$base/search?diet=veg&max_price=350&max_eta=60&is_open=true&limit=2"
-```
+| Goal | References |
+| --- | --- |
+| Run the demonstration | [Five-minute demo](docs/DEMO.md) · [Technical walkthrough](docs/WALKTHROUGH.md) |
+| Inspect engineering decisions | [Architecture](ARCHITECTURE.md) · [Security and testing](docs/REVIEW.md) |
+| Reproduce results | [Developer guide and smoke tests](docs/DEVELOPMENT.md) · [Evaluations](docs/EVALUATIONS.md) |
+| Check operations | [Deployment](docs/DEPLOYMENT.md) · [Project status](PROJECT_STATUS.md) · [Readiness](docs/READINESS.md) |
+| Review disclosures | [AI usage](docs/AI_USAGE.md) · [Submission draft](docs/SUBMISSION.md) |
 
-Lists return items, total, page and limit. Query keys include city, cuisine, restaurant_name, dish_name, q (substring across names and cuisine), diet, jain_friendly, allergens (comma-separated exclusions), max_price, min_rating (restaurant for grouped results, dish otherwise), spice_level (0–5), max_eta, is_open, page (1–10000) and limit (1–100). Closed venues remain browsable. Prices and budgets are integer rupees. Search price is per unit. Default budget is ₹500 and applies at checkout. The catalogue only reports listed allergens. It cannot guarantee medical safety.
-
-Errors use `{"error":{"code":"INVALID_INPUT","request_id":"..."}}`. Look up X-Request-ID in server logs. Health checks process liveness only.
+Engineering history · [Day 1](docs/DEVELOPMENT.md#verified-day-1-scope) · [Day 2](docs/DAY2.md) · [Day 3](docs/DAY3.md) · [Day 4](docs/DAY4.md) · [Day 5](docs/DAY5.md)
