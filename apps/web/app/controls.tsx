@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, type FormEvent } from "react";
-import { Copy, KeyRound, Trash2, Soup } from "lucide-react";
+import { Copy, Eye, EyeOff, KeyRound, Trash2, Soup } from "lucide-react";
 import { city, diet, allergen } from "../../../packages/contracts";
 import type { Identity } from "../../../packages/db/auth";
 export async function api<T>(
@@ -83,6 +83,7 @@ export function Account({
   profile?: Identity;
   done: () => void;
 }) {
+  const [visible, setVisible] = useState(false);
   const [login, setLogin] = useState(true),
     [error, fail] = useState(""),
     [loading, busy] = useState(false);
@@ -126,20 +127,40 @@ export function Account({
         <>
           <label>
             Email
-            <input name="email" type="email" autoComplete="email" required />
-          </label>
-          <label>
-            Password
             <input
-              name="password"
-              type="password"
-              minLength={10}
-              maxLength={128}
-              placeholder="At least 10 characters"
-              autoComplete={login ? "current-password" : "new-password"}
+              name="email"
+              type="email"
+              placeholder={login ? "example@gmail.com" : undefined}
+              autoComplete="email"
               required
             />
           </label>
+          <div>
+            <label htmlFor="auth-password">Password</label>
+            <div className="password-field">
+              <input
+                id="auth-password"
+                name="password"
+                type={visible ? "text" : "password"}
+                minLength={10}
+                maxLength={128}
+                placeholder={login ? "your password" : "At least 10 characters"}
+                autoComplete={login ? "current-password" : "new-password"}
+                required
+              />
+              <button
+                type="button"
+                aria-label={visible ? "Hide password" : "Show password"}
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? (
+                  <EyeOff size={20} aria-hidden="true" />
+                ) : (
+                  <Eye size={20} aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
         </>
       )}
       {(profile || !login) && (
@@ -211,6 +232,7 @@ export function Account({
         <button
           type="button"
           onClick={() => {
+            setVisible(false);
             setLogin(!login);
             fail("");
           }}

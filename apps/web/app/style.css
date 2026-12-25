@@ -523,3 +523,19 @@ progress {
 .timeline time {
   font-variant-numeric: tabular-nums;
 }
+.password-field {
+  position: relative;
+  margin-top: 5px;
+}
+.password-field input:not([type="checkbox"]) {
+  margin-top: 0;
+  padding-right: 48px;
+  font-weight: 600;
+}
+.password-field button {
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  width: 44px;
+  padding: 0;
+  border-radius: 9px;
+}
