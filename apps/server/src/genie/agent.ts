@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { createGroq } from "@ai-sdk/groq";
 import { preferences } from "./memory.js";
 import { generationFetch, projectQuota, type Attempt } from "./provider.js";
@@ -53,14 +54,27 @@ const steps = z.coerce
   .parse(process.env.GENIE_MAX_STEPS ?? 7);
 export function price(usage: LanguageModelUsage) {
   if (
-    groq ||
-    model !== "gemini-3.6-flash" ||
     usage.inputTokens === undefined ||
     usage.outputTokens === undefined ||
     usage.inputTokenDetails.cacheWriteTokens
   )
     return null;
   const cache = usage.inputTokenDetails.cacheReadTokens ?? 0;
+  if (groq) {
+    const rates =
+      model === "openai/gpt-oss-120b"
+        ? [0.33, 0.17, 0.71]
+        : model === "openai/gpt-oss-20b"
+          ? [0.17, 0.09, 0.36]
+          : null;
+    return rates
+      ? ((usage.inputTokens - cache) * rates[0] +
+          cache * rates[1] +
+          usage.outputTokens * rates[2]) /
+          1e6
+      : null;
+  }
+  if (model !== "gemini-3.6-flash") return null;
   return (
     (((usage.inputTokens - cache) * 0.75 +
       cache * 0.075 +
@@ -193,16 +207,55 @@ export async function chat(
   );
   const completed: { input?: number; output?: number; cost: number | null }[] =
     [];
+  let groqWaits = 0;
   const result = streamText({
     model: groq
-      ? createGroq()(model)
+      ? createGroq({
+          fetch: async (url, init) => {
+            const abort = init?.signal
+              ? AbortSignal.any([signal, init.signal])
+              : signal;
+            for (;;) {
+              abort.throwIfAborted();
+              const start = Date.now();
+              const response = await fetch(url, {
+                ...init,
+                signal: abort,
+                redirect: "error",
+              });
+              const attempt: Attempt = {
+                status: response.status,
+                headers_ms: Date.now() - start,
+              };
+              metrics.attempts.push(attempt);
+              const seconds = Number(response.headers.get("retry-after"));
+              // Retry only a rejected generation. Never replay tools or any consumed stream.
+              if (
+                response.status !== 429 ||
+                !(seconds > 0 && seconds <= 40) ||
+                groqWaits >= 3 ||
+                typeof init?.body !== "string" ||
+                init.method !== "POST" ||
+                url instanceof Request ||
+                response.headers.get("x-ratelimit-remaining-requests") === "0"
+              )
+                return response;
+              groqWaits++;
+              attempt.backoff_ms = Math.ceil(seconds * 1000) + 1000;
+              await response.body?.cancel();
+              await sleep(attempt.backoff_ms, undefined, { signal: abort });
+            }
+          },
+        })(model)
       : createGoogle({
           fetch: generationFetch(signal, metrics.attempts),
         }).chat(model),
     providerOptions:
-      !groq && model === "gemini-3.6-flash"
-        ? { google: { thinkingConfig: { thinkingLevel: "minimal" } } }
-        : undefined,
+      groq && model.startsWith("openai/gpt-oss-")
+        ? { groq: { reasoningEffort: "low", parallelToolCalls: false } }
+        : !groq && model === "gemini-3.6-flash"
+          ? { google: { thinkingConfig: { thinkingLevel: "minimal" } } }
+          : undefined,
     system,
     messages: [
       ...history
@@ -262,7 +315,7 @@ export async function chat(
                   // A slow generation can exhaust the deadline simply asking for
                   // a preview. Only expedite an explicit, single-item order.
                   if (
-                    metrics.generation_ms >= 15000 &&
+                    (groq || metrics.generation_ms >= 15000) &&
                     !cart.items.length &&
                     q.quantity === 1 &&
                     /^order\s/i.test(text) &&
@@ -382,9 +435,7 @@ export async function chat(
       "An edit could not be confirmed. Check the cart before trying another edit.",
     );
   if (finish !== "stop" && !(s.pending && finish === "tool-calls"))
-    throw new SafeError(
-      "AI stopped early. Review the cart before retrying.",
-    );
+    throw new SafeError("AI stopped early. Review the cart before retrying.");
   if (s.pending) return "Review your order below.";
   if (!reply.trim())
     throw new SafeError(

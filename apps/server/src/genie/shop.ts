@@ -1,3 +1,4 @@
+import { allergen, normalize } from "../../../../packages/contracts/index.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { filters, input, type output } from "../mcp/contracts.js";
@@ -35,10 +36,36 @@ function tighten(old: Rules, q: Rules): Rules {
       q.min_restaurant_rating ?? 0,
     ),
     jain_friendly: old.jain_friendly || q.jain_friendly || undefined,
-    min_spice_level: q.min_spice_level ?? old.min_spice_level,
-    max_spice_level: q.max_spice_level ?? old.max_spice_level,
+    min_spice_level: Math.max(q.min_spice_level ?? 0, old.min_spice_level ?? 0),
+    max_spice_level: min(q.max_spice_level, old.max_spice_level),
     spice_level: q.spice_level ?? old.spice_level,
   });
+}
+// Extract explicit exclusions even if a model omits them from its tool call.
+function exclusions(text: string) {
+  const names =
+    /\b(?:peanuts?|groundnuts?|tree[ _-]?nuts?|milk|dairy|gluten|soya?|eggs?|shell[ _-]?fish)\b/gi;
+  const blocked = new Set<z.infer<typeof allergen>>();
+  let end = -1;
+  for (const match of text.matchAll(names)) {
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    if (
+      /\b(?:no|avoid|without|allergic to|exclude)\s*$/i.test(before) ||
+      /^\s*(?:-?free\b|nahi\b|allerg(?:y|ies)\b)/i.test(after) ||
+      (end >= 0 &&
+        /^\s*(?:,\s*)?(?:and|or|&|,|\/)?\s*$/i.test(
+          text.slice(end, match.index),
+        ))
+    ) {
+      const name = normalize(match[0])
+        .replace(/^groundnuts$/, "peanut")
+        .replace(/^treenuts$/, "tree_nut");
+      blocked.add(allergen.parse(name));
+      end = match.index + match[0].length;
+    }
+  }
+  return [...blocked];
 }
 function explicit(text: string) {
   const amountText = text.replace(
@@ -70,10 +97,7 @@ function explicit(text: string) {
         : /\bveg(?:etarian)?\b/i.test(text) && !/non[ -]?veg/i.test(text)
           ? "veg"
           : undefined,
-      allergens:
-        /\b(no|avoid|without|allergic to) peanuts?\b|peanuts? nahi/i.test(text)
-          ? ["peanut"]
-          : [],
+      allergens: exclusions(text),
     }),
   };
 }

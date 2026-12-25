@@ -502,3 +502,41 @@ test("slow single item generation stops at a verified preview without consent", 
     clock.mockRestore();
   }
 });
+
+test("explicit allergen exclusions survive omitted tool filters and an attempted unsafe edit", async () => {
+  const a = await account();
+  script.push(
+    ["search_restaurants", {}],
+    ["add_to_cart", { dish_id: "D9004" }],
+    "Check alternatives.",
+  );
+  await a
+    .run({
+      kind: "chat",
+      text: "Add a vegetarian lunch without dairy or soy, avoid gluten.",
+    })
+    .expect(200);
+  const state = await a.read();
+  expect(state.rules.allergens).toEqual(
+    expect.arrayContaining(["dairy", "soy", "gluten"]),
+  );
+  expect((await a.web.get("/api/cart")).body.total).toBe(0);
+  expect(state.pending).toBeUndefined();
+});
+test("follow-up search cannot weaken a saved spice range", async () => {
+  const a = await account();
+  script.push(
+    ["search_restaurants", { min_spice_level: 3, max_spice_level: 4 }],
+    "No matches.",
+  );
+  await a.run({ kind: "chat", text: "Find spicy dishes." }).expect(200);
+  script.push(
+    ["search_restaurants", { min_spice_level: 0, max_spice_level: 5 }],
+    "Checked.",
+  );
+  await a.run({ kind: "chat", text: "Check again." }).expect(200);
+  expect((await a.read()).rules).toMatchObject({
+    min_spice_level: 3,
+    max_spice_level: 4,
+  });
+});

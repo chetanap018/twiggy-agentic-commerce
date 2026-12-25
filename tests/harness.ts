@@ -62,8 +62,17 @@ export const mock = new MockLanguageModelV4({
     };
   },
 });
-export async function harness(origin: string) {
+export async function harness(
+  origin: string,
+  provider: "google" | "groq" = "google",
+) {
   const { pool, close } = await isolatedDatabase();
+  vi.stubEnv("AI_PROVIDER", provider);
+  vi.stubEnv(
+    "AI_MODEL",
+    provider === "groq" ? "openai/gpt-oss-120b" : "gemini-3.6-flash",
+  );
+  vi.stubEnv("GROQ_API_KEY", "mock-only");
   vi.stubEnv("WEB_ORIGIN", origin);
   vi.stubEnv("MCP_RATE", "2000");
   vi.stubEnv("RATE_LIMIT", "2000");

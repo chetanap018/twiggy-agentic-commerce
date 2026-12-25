@@ -53,7 +53,7 @@
     "lint": "eslint apps packages tests evals ops",
     "typecheck": "tsc --noEmit && tsc -p apps/web --noEmit",
     "test": "vitest run tests/unit.test.ts",
-    "test:integration": "vitest run tests/integration.test.ts tests/genie.test.ts --testTimeout=30000 --hookTimeout=30000",
+    "test:integration": "vitest run tests/integration.test.ts tests/genie.test.ts tests/groq.test.ts --testTimeout=30000 --hookTimeout=30000",
     "data:validate": "node --import tsx packages/db/validate.ts",
     "db:generate": "drizzle-kit generate",
     "db:up": ".local-postgres/runtime/bin/pg_ctl -D .local-postgres/data status || .local-postgres/runtime/bin/pg_ctl -D .local-postgres/data -l .local-postgres/server.log start",
