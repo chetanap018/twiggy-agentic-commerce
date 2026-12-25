@@ -472,3 +472,33 @@ test("an expired turn deadline clears pending approvals and reports a timeout", 
   await a.run({ kind: "confirm", handle }).expect(409);
   expect((await a.web.get("/api/orders")).body.items).toHaveLength(0);
 });
+
+test("numeric edit and cart display use MCP without generation", async () => {
+  const a = await account();
+  await a.prepare();
+  await a.run({ kind: "chat", text: "Make it 2." }).expect(200);
+  await a.run({ kind: "chat", text: "Show my cart" }).expect(200);
+  expect(prompts).toHaveLength(0);
+  expect((await a.web.get("/api/cart")).body.total).toBe(600);
+  expect((await a.read()).pending).toBeUndefined();
+});
+
+test("slow single item generation stops at a verified preview without consent", async () => {
+  const a = await account();
+  const now = Date.now.bind(Date);
+  const clock = vi
+    .spyOn(Date, "now")
+    .mockImplementation(() => now() + prompts.length * 16000);
+  try {
+    script.push(
+      ["search_restaurants", {}],
+      ["add_to_cart", { dish_id: "D9001", quantity: 1 }],
+    );
+    await a.run({ kind: "chat", text: "Order one millet" }).expect(200);
+    expect(prompts).toHaveLength(2);
+    expect((await a.read()).pending?.stage).toBe("confirm");
+    expect((await a.web.get("/api/orders")).body.items).toHaveLength(0);
+  } finally {
+    clock.mockRestore();
+  }
+});

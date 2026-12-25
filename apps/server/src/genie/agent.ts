@@ -1,3 +1,4 @@
+import { createGroq } from "@ai-sdk/groq";
 import { preferences } from "./memory.js";
 import { generationFetch, projectQuota, type Attempt } from "./provider.js";
 import { createGoogle } from "@ai-sdk/google";
@@ -36,7 +37,14 @@ function quantityRequest(text: string) {
       " kar (?:do|dena))$",
   ).test(words);
 }
-export const model = process.env.AI_MODEL || "gemini-3.6-flash";
+export const provider = process.env.AI_PROVIDER || "google";
+const groq = provider === "groq";
+export const model = process.env.AI_MODEL || (groq ? "" : "gemini-3.6-flash");
+export function configured() {
+  return groq
+    ? !!(model && process.env.GROQ_API_KEY)
+    : provider === "google" && !!process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+}
 const steps = z.coerce
   .number()
   .int()
@@ -45,6 +53,7 @@ const steps = z.coerce
   .parse(process.env.GENIE_MAX_STEPS ?? 7);
 export function price(usage: LanguageModelUsage) {
   if (
+    groq ||
     model !== "gemini-3.6-flash" ||
     usage.inputTokens === undefined ||
     usage.outputTokens === undefined ||
@@ -72,17 +81,13 @@ export async function chat(
   metrics: {
     attempts: Attempt[];
     calls: number;
+    generation_ms: number;
     usage: unknown;
     cost_usd: number | null;
   },
 ) {
-  if (
-    !process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-    (process.env.AI_PROVIDER || "google") !== "google"
-  )
-    throw new SafeError(
-      "Gemini is unavailable. Use Browse to shop the live menu.",
-    );
+  if (!configured())
+    throw new SafeError("AI is unavailable. Use Browse to shop the live menu.");
   if (projectQuota.blocked())
     throw new SafeError(
       "Gemini daily quota exhausted. Use Browse or try after midnight Pacific time.",
@@ -104,8 +109,32 @@ export async function chat(
     emit("clarification", ask);
     return ask;
   }
+  if (/^(?:show|view) (?:my |the )?cart[.!]?$/i.test(text))
+    return cart.items.length
+      ? "Your current cart is shown below."
+      : "Your cart is empty.";
+  const exactQuantity =
+    /^(?:set the quantity to|make it) ([1-9]\d?)[.!]?$/i.exec(text);
+  if (
+    exactQuantity &&
+    cart.items.length === 1 &&
+    Number(exactQuantity[1]) <= 50
+  ) {
+    await store.edit("update_cart_item", {
+      dish_id: cart.items[0].dish_id,
+      quantity: Number(exactQuantity[1]),
+    });
+    return "Your cart is updated.";
+  }
+  let stepStart: number | undefined;
+  function finishGeneration() {
+    if (stepStart !== undefined)
+      metrics.generation_ms += Date.now() - stepStart;
+    stepStart = undefined;
+  }
   let running = false;
   async function execute(fn: () => Promise<unknown>) {
+    finishGeneration();
     if (running || store.uncertain || s.pending)
       return { error: "Wait for the current operation or review the cart." };
     running = true;
@@ -162,13 +191,16 @@ export async function chat(
       hourCycle: "h23",
     }).format(new Date()),
   );
-  const completed: { input?: number; output?: number }[] = [];
+  const completed: { input?: number; output?: number; cost: number | null }[] =
+    [];
   const result = streamText({
-    model: createGoogle({
-      fetch: generationFetch(signal, metrics.attempts),
-    }).chat(model),
+    model: groq
+      ? createGroq()(model)
+      : createGoogle({
+          fetch: generationFetch(signal, metrics.attempts),
+        }).chat(model),
     providerOptions:
-      model === "gemini-3.6-flash"
+      !groq && model === "gemini-3.6-flash"
         ? { google: { thinkingConfig: { thinkingLevel: "minimal" } } }
         : undefined,
     system,
@@ -225,7 +257,22 @@ export async function chat(
                   ? /\b(make|change|set|add|kar)\b/i
                   : /\b(add|order|bring|daal|prepare|laga|mangao|include)\b/i,
                 undefined,
-                () => store.edit("add_to_cart", q),
+                async () => {
+                  const result = await store.edit("add_to_cart", q);
+                  // A slow generation can exhaust the deadline simply asking for
+                  // a preview. Only expedite an explicit, single-item order.
+                  if (
+                    metrics.generation_ms >= 15000 &&
+                    !cart.items.length &&
+                    q.quantity === 1 &&
+                    /^order\s/i.test(text) &&
+                    !/\b(and|or|then|also|two|more|with|plus|except|if)\b|[+&;]/i.test(
+                      text,
+                    )
+                  )
+                    return store.preview();
+                  return result;
+                },
               ),
       }),
       update_cart_item: tool({
@@ -273,10 +320,12 @@ export async function chat(
     abortSignal: signal,
     onError: () => {},
     onStepFinish: ({ usage }) => {
+      finishGeneration();
       // Preserve partial counts on a later provider failure without pricing
       // incomplete usage or recording any provider text or tool arguments.
       if (usage.inputTokens !== undefined || usage.outputTokens !== undefined) {
         completed.push({
+          cost: price(usage),
           input: usage.inputTokens,
           output: usage.outputTokens,
         });
@@ -284,6 +333,7 @@ export async function chat(
       }
     },
     onStepStart: () => {
+      stepStart = Date.now();
       metrics.calls++;
     },
   });
@@ -306,10 +356,10 @@ export async function chat(
         projectQuota.blocked()
           ? "Gemini daily quota exhausted. Use Browse or try after midnight Pacific time."
           : status === 429
-            ? "Gemini rate limit reached. Please wait or use Browse."
+            ? "AI rate limit reached. Please wait or use Browse."
             : status === 503
-              ? "Gemini is temporarily unavailable. Check your cart or use Browse."
-              : "Gemini could not finish. Check your cart before retrying.",
+              ? "AI is temporarily unavailable. Check your cart or use Browse."
+              : "AI could not finish. Check your cart before retrying.",
       );
     }
     if (part.type === "abort") throw Error();
@@ -333,12 +383,12 @@ export async function chat(
     );
   if (finish !== "stop" && !(s.pending && finish === "tool-calls"))
     throw new SafeError(
-      "Gemini stopped early. Review the cart before retrying.",
+      "AI stopped early. Review the cart before retrying.",
     );
   if (s.pending) return "Review your order below.";
   if (!reply.trim())
     throw new SafeError(
-      "Gemini returned no answer. Check your cart or use Browse.",
+      "AI returned no answer. Check your cart or use Browse.",
     );
   if (reply.trim().endsWith("?")) emit("clarification", reply);
   return reply;

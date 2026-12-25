@@ -582,7 +582,7 @@ export default function Page() {
         <footer>
           {error && <p role="alert">{error}</p>}
           {!index?.configured && (
-            <small>Gemini offline · Browse the live menu to order</small>
+            <small>AI offline · Browse the live menu to order</small>
           )}
           <form className="composer" onSubmit={send}>
             <button

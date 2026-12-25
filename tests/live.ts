@@ -25,7 +25,7 @@ const summary = z.object({
 async function main() {
   if (
     !process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-    process.env.AI_MODEL !== "gemini-3.6-flash" ||
+    !process.env.AI_MODEL ||
     process.env.AI_PROVIDER !== "google"
   )
     throw Error();
@@ -188,6 +188,9 @@ async function main() {
               discovery_ms: z.number(),
               durations: z.array(z.number()),
               calls: z.number(),
+              generation_ms: z.number(),
+              first_event_ms: z.number().nullable(),
+              first_text_ms: z.number().nullable(),
               usage: z.unknown(),
               state: z.string(),
               cost_usd: z.number().nullable(),
@@ -201,18 +204,17 @@ async function main() {
           report({
             n,
             model: process.env.AI_MODEL,
-            action: a.kind === "chat" ? a.text : a.kind,
+            action: a.kind,
             statuses,
             elapsed,
             ...m,
             traces,
             deltas: events.filter((e) => e.type === "delta").length,
-            reply: reply.slice(0, 420),
-            cart: c.items.map((d) => [d.name, d.quantity]),
+            reply_chars: reply.length,
+            quantities: c.items.map((d) => d.quantity),
             total: c.total,
             preview: p?.stage ?? null,
             orders: await orders(),
-            rules: (await state()).rules,
           });
         }
         const say = (text: string) => turn({ kind: "chat", text });

@@ -1,3 +1,4 @@
+import { limiter } from "../limits.js";
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -15,7 +16,7 @@ import {
 } from "./state.js";
 import { instrument, session, safe } from "./session.js";
 import type { Attempt } from "./provider.js";
-import { chat, model } from "./agent.js";
+import { chat, model, configured, provider } from "./agent.js";
 import { shop } from "./shop.js";
 const timeout = z.coerce
   .number()
@@ -47,7 +48,7 @@ export function genie(origin: string) {
     res.json({
       threads: rows,
       endpoint: process.env.MCP_ENDPOINT || "http://127.0.0.1:4000/mcp",
-      configured: !!process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+      configured: configured(),
     });
   });
   r.post("/", async (req, res) => {
@@ -64,13 +65,18 @@ export function genie(origin: string) {
     const order_id = z.uuid().parse(req.params.order);
     const id = owner(res.locals.identity?.user_id);
     const stop = new AbortController();
+    const deadline = Date.now() + 60000;
     res.on("close", () => stop.abort());
     res.set({ "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
     res.flushHeaders();
     let last = "";
     try {
       await session(id, async (client) => {
-        for (let i = 0; i < 24 && !stop.signal.aborted; i++) {
+        for (
+          let i = 0;
+          i < 24 && Date.now() < deadline && !stop.signal.aborted;
+          i++
+        ) {
           if (!(await resolveIdentity(req.cookies.sid, false))) break;
           const order = await client.call("track_order", { order_id });
           if (order.status !== last)
@@ -95,6 +101,25 @@ export function genie(origin: string) {
     if (!found) return res.sendStatus(404);
     res.json({ ...publicState(found.s), history: found.history });
   });
+  if (process.env.NODE_ENV === "production") {
+    const chatOnly = (req: import("express").Request) =>
+      req.body?.kind !== "chat";
+    r.post(
+      "/:id",
+      limiter("chat", {
+        windowMs: 60000,
+        limit: 20,
+        skip: chatOnly,
+        keyGenerator: (_, res) => owner(res.locals.identity?.user_id),
+      }),
+      limiter("project", {
+        windowMs: 60000,
+        limit: 40,
+        skip: chatOnly,
+        keyGenerator: () => "project",
+      }),
+    );
+  }
   r.post("/:id", async (req, res) => {
     const profile = res.locals.identity;
     if (!profile) return res.sendStatus(401);
@@ -134,16 +159,22 @@ export function genie(origin: string) {
     const metrics = {
       run_id: randomUUID(),
       conversation: id,
-      provider: "google",
+      provider,
       model,
       attempts: [] as Attempt[],
       connect_ms: 0,
       discovery_ms: 0,
       calls: 0,
+      generation_ms: 0,
+      first_event_ms: null as number | null,
+      first_text_ms: null as number | null,
       usage: null,
       cost_usd: null,
     };
     const send: Emit = (type, data) => {
+      metrics.first_event_ms ??= Date.now() - start;
+      if (type === "delta" && typeof data === "string" && data.trim())
+        metrics.first_text_ms ??= Date.now() - start;
       if (type === "options") options = s.options;
       if (type === "placed") order = s.order;
       emit(type, data);
