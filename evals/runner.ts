@@ -31,10 +31,16 @@ async function main() {
     .regex(/^[a-z0-9_-]{1,32}$/)
     .parse(env.EVAL_RUN ?? "baseline");
   const dir = ".eval-runs/" + run;
-  const model = z
-    .string()
-    .regex(/^gemini-[\w.-]{1,36}$/)
-    .parse(env.AI_MODEL);
+  const provider = z.enum(["google", "groq"]).parse(env.AI_PROVIDER);
+  const model =
+    provider === "groq"
+      ? z
+          .enum(["openai/gpt-oss-120b", "openai/gpt-oss-20b"])
+          .parse(env.AI_MODEL)
+      : z
+          .string()
+          .regex(/^gemini-[\w.-]{1,36}$/)
+          .parse(env.AI_MODEL);
   const files = ["apps/server/src", "evals", "packages"]
     .flatMap((root) =>
       readdirSync(root, { recursive: true, encoding: "utf8" })
@@ -53,7 +59,7 @@ async function main() {
     hash.update(readFileSync(file));
   const config = {
     model,
-    provider: z.literal("google").parse(env.AI_PROVIDER),
+    provider,
     digest: hash.digest("hex"),
     ids: selected.map((x) => x.id),
     timeout: Number(env.GENIE_TIMEOUT_MS ?? 60000),
@@ -106,7 +112,10 @@ async function main() {
   const live = mode !== "preflight";
   if (
     live &&
-    (!env.GOOGLE_GENERATIVE_AI_API_KEY || env.EVAL_FREE !== "confirmed")
+    (!(provider === "google"
+      ? env.GOOGLE_GENERATIVE_AI_API_KEY
+      : env.GROQ_API_KEY) ||
+      env.EVAL_FREE !== "confirmed")
   )
     throw Error();
   if (live) {
@@ -143,14 +152,29 @@ async function main() {
         if (url.hostname === "127.0.0.1") return native(u, init);
         if (
           !live ||
-          url.hostname !== "generativelanguage.googleapis.com" ||
+          url.origin !==
+            (provider === "google"
+              ? "https://generativelanguage.googleapis.com"
+              : "https://api.groq.com") ||
           used >= cap ||
           stop
         )
           throw Error();
         used++;
-        const r = await native(u, init);
-        if ([401, 403, 429].includes(r.status)) stop = true;
+        const r = await native(u, { ...init, redirect: "error" });
+        if (provider === "groq")
+          print({
+            status: r.status,
+            remainingRequests: r.headers.get("x-ratelimit-remaining-requests"),
+            remainingTokens: r.headers.get("x-ratelimit-remaining-tokens"),
+            retryAfter: r.headers.get("retry-after"),
+          });
+        if (
+          [401, 403].includes(r.status) ||
+          (r.status === 429 && provider === "google") ||
+          r.headers.get("x-ratelimit-remaining-requests") === "0"
+        )
+          stop = true;
         return r;
       };
       for (const x of selected) {
@@ -353,12 +377,27 @@ async function main() {
         }
         row.ms = Date.now() - start;
         row.requests = used - before;
-        if (row.failure === "overload") stop = true;
+        if (row.failure === "overload" || row.failure === "rate_limit")
+          stop = true;
         rows.push(row);
         writeFileSync(path(x.id) + ".tmp", JSON.stringify(row, null, 2));
         renameSync(path(x.id) + ".tmp", path(x.id));
         print({ id: x.id, failure: row.failure, requests: row.requests });
         if (mode === "smoke") break;
+        if (
+          provider === "groq" &&
+          !stop &&
+          used < cap &&
+          x !== selected.at(-1)
+        ) {
+          const delay = z.coerce
+            .number()
+            .int()
+            .min(0)
+            .max(120)
+            .parse(env.EVAL_PAUSE_SECONDS ?? 42);
+          await new Promise((resolve) => setTimeout(resolve, delay * 1000));
+        }
       }
       if (live) report();
     } finally {
