@@ -1,16 +1,12 @@
 # Project status
 
-## Current development day
+## Final readiness
 
-Day 5 is local and unpublished. Published Day 4 baseline is 3dad6ec. [Handoff](docs/DAY5.md) and [actual results](docs/EVALUATIONS.md). The repository is [twiggy-agentic-commerce](https://github.com/chetanap018/twiggy-agentic-commerce) on `main`.
+[Live application](https://twiggy-genie-web-ten.vercel.app) · [API health](https://twiggy-genie-api-black.vercel.app/api/health) · [Streamable HTTP MCP](https://twiggy-genie-api-black.vercel.app/mcp)
 
-## Completed functionality
+The Day 5 baseline is 9f7f06e. All 97 distinct tests passed on [Day 5 hosted CI](https://github.com/chetanap018/twiggy-agentic-commerce/actions/runs/51787549208). The original 22 commits remain intact. The production deployment preceded the readiness commits. See [main CI runs](https://github.com/chetanap018/twiggy-agentic-commerce/actions/workflows/ci.yml?query=branch%3Amain) for current results. See [rubric and gaps](docs/READINESS.md), [evaluation report](docs/EVALUATIONS.md) and [actual production checks](docs/DEPLOYMENT.md). The production model is Groq openai/gpt-oss-120b. Local defaults remain Google gemini-3.6-flash. Development remains on migrations 0000–0002. The clean production database has all four migrations.
 
-The pnpm workspace contains a Next.js shopping app, Express REST routes and Streamable HTTP MCP, strict validation, registration and revocable sessions, profile management, isolated evaluation users and catalogue search. Four Drizzle migrations define the relational model and enforce ownership and snapshot constraints. The approved catalogue is stored in Neon development PostgreSQL.
-
-## Pending functionality
-
-The [Day 2 commerce services and REST API](docs/DAY2.md) are implemented. Browser extra approval is available through REST. Day 4 adds the browser UI, orchestration and conversation approvals. Gemini search and streaming worked. Genuine Gemini checkout succeeded on synthetic data. Official evaluation completed 1 of 40 with 5 attempted before daily quota exhaustion. Public deployment, external HTTPS tests and further genuine coverage are pending. Local regressions passed 97 distinct tests plus 77 upgrade reruns. The active model is Google gemini-3.6-flash. Groq is implemented without live evidence. Neon matches the first three migrations and still needs 0003 for shared rate limits.
+Local regressions passed 19 unit, 80 integration and one Playwright test. All 80 passed again on the upgrade path. The primary Groq run met the 25-case threshold with 32 genuine completions. Five further completions were deterministic. Overall task success was 23/40. A separate Groq 20B recovery run completed the three interrupted cases and passed one. Across both Groq runs, 35 distinct cases had real model completions and five were deterministic. Recovery results do not change the primary score. The main weakness is order progression from open-ended requests. Do not infer an official Groq checkout from the separate hosted browser demonstration.
 
 ## Day 2 verification
 
@@ -53,7 +49,3 @@ The [independent review](docs/REVIEW.md#independent-day-2-review) records the fi
 ## Day 4 local verification
 
 [Day 4](docs/DAY4.md) adds the authenticated application, MCP-backed orchestration, browser consent, preference memory and SSE. The local suite passed 77 distinct cases including 16 unit, 60 PostgreSQL and one Playwright case covering desktop and mobile. The upgrade rerun passed the same 60. A read-only development query confirmed 120 restaurants and 3,000 dishes. No migration. The configured gemini-3.6-flash returned streamed text, usage and a structured search through MCP. Interruptions, HTTP 503 and daily HTTP 429 prevented full live verification. The [publication check](docs/DAY4.md#publication-review-on-24-december-2026) stopped after one daily quota response. Prioritize genuine checkout, Hinglish, stale preview rejection, impossible constraints and multi-turn changes when quota returns. Voice controls were browser tested. Physical audio and live Hinglish remain unverified. This milestone makes no claim of complete competition verification.
-
-## Vercel preparation
-
-Two project configurations and migration 0003 are local. See docs/DEPLOYMENT.md. Account access, free capacity, deployment and live verification remain open.

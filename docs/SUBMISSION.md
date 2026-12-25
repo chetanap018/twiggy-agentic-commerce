@@ -1,33 +1,30 @@
-# Readiness draft — do not submit
+# Submission draft for human review
 
-[Published Day 4 repository](https://github.com/chetanap018/twiggy-agentic-commerce). The working directory includes unpublished Day 5 work. Local checks cover 97 distinct tests. Google gemini-3.6-flash supplied the genuine evidence. Groq is unbenchmarked. No verified public frontend, backend or MCP URL.
+- [Public source](https://github.com/chetanap018/twiggy-agentic-commerce)
+- [Live application](https://twiggy-genie-web-ten.vercel.app)
+- [API health](https://twiggy-genie-api-black.vercel.app/api/health)
+- [Evaluation token](https://twiggy-genie-api-black.vercel.app/api/eval/token) accepts POST with a JSON shopper profile.
+- [Public MCP endpoint](https://twiggy-genie-api-black.vercel.app/mcp) accepts authenticated Streamable HTTP. Send a bearer issued for the test shopper. Opening the link in a browser without authentication does not exercise MCP.
 
 ## Three-line description
 
-Twiggy Genie helps shoppers find food within dietary and budget limits, review carts and track simulated orders.
-Next.js, Express, PostgreSQL and Gemini use typed MCP tools, with server-side policy checks and explicit checkout approval.
-Next I would improve provider reliability, complete the supplied evaluations and verify public deployment.
+```text
+Twiggy Genie helps shoppers find meals within their budget and dietary preferences, edit a live cart and track simulated delivery.
+Groq powers the assistant. Express exposes 14 authenticated MCP tools backed by Neon PostgreSQL.
+Shoppers review the exact order before checkout and approve twice above ₹2,000.
+```
 
-## Mandatory checklist
+## Evaluation summary
 
-- [x] Local registration, sessions, profiles and isolated evaluation bearer issuance.
-- [x] Development catalogue and migration 0000–0002 readback, shared transactional commerce and order simulation.
-- [ ] Apply and verify migration 0003 for shared limits on the intended targets.
-- [x] Local Streamable HTTP, 14 tools, both protocol modes, independent client and authorization checks.
-- [x] Genuine normal checkout with synthetic data and separate browser-session confirmation.
-- [x] Independent high-value approval covered by automated tests.
-- [ ] Verify broader genuine agent behavior including high-value, multi-turn and refusal cases.
-- [ ] Finish at least 25 end-to-end supplied cases. One completed out of five attempted.
-- [ ] Secure production resources and verify production catalogue, migration state and availability through judging.
-- [ ] Verify public frontend, backend and external MCP over HTTPS. Check monitoring and actual account allowances.
-- [ ] Review and publish intended source changes only with authorization. Review disclosure personally.
+The primary Groq 120B run attempted all 40 cases. There were 32 genuine model completions, five deterministic completions and three incomplete attempts. Eighteen model completions and all five deterministic cases passed for 23/40 overall. The automated checks found zero observed constraint violations. The main run placed no orders. A separate Gemini run placed one simulated order. Public desktop, mobile and external Inspector orders are outside these scores. A separate Groq 20B recovery run completed the three interrupted cases and passed one. Across both Groq runs, 35 distinct cases had real model completions and five were deterministic. Recovery results do not change the primary score.
 
-## Bonus checklist
+## Evidence and remaining work
 
-- [x] Local scripted bilingual, preference history, order tracking and browser fallback checks.
-- [x] India local-hour input and open-menu eligibility implemented.
-- [ ] Verify genuine multi-turn Hinglish and time-sensitive suggestions with sufficient capacity.
-- [ ] Verify microphone, speakers and reconnection on physical devices over the hosted connection.
-- [ ] Group ordering deferred.
+- [Production acceptance and deployment guide](DEPLOYMENT.md) covers the real Inspector, desktop and mobile flows. Do not send live account credentials, local logs or restricted data.
+- [Current evaluation evidence](EVALUATIONS.md) separates genuine model completions, deterministic handling, incomplete cases and retries.
+- [Rubric matrix](READINESS.md) covers the seven scored categories and bonuses. The hidden tasks and actual judge scores are unknown.
+- [Five-minute demonstration](DEMO.md) and [58-question walkthrough](WALKTHROUGH.md) are rehearsal materials.
+- [AI disclosure](AI_USAGE.md) requires the entrant's review. Verify the competition's latest declaration and recording instructions personally.
+- Confirm the selected revision in [main CI runs](https://github.com/chetanap018/twiggy-agentic-commerce/actions/workflows/ci.yml?query=branch%3Amain). Maintain free model quotas, server health and database availability through judging. Recheck URLs and Inspector connectivity immediately before submitting.
 
-No declaration or competition submission was made. Use the [walkthrough](WALKTHROUGH.md) for preparation and the [evidence](DAY5.md) for limitations.
+No competition submission or declaration has been made.

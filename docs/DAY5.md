@@ -1,6 +1,6 @@
 # Day 5 local handoff
 
-**Not submission-ready.** Before the Day 5 commits, GitHub main and local HEAD matched 3dad6ec0a57c0d2597a7395776573e58cf2f7121 at inspection, with 22 commits across four dates. Day 5 remains unpublished. Sign-in controls and the development proxy are included. LAN addresses stay in ignored local configuration.
+**Not submission-ready.** Before the Day 5 commits, GitHub main and local HEAD matched 3dad6ec0a57c0d2597a7395776573e58cf2f7121 at inspection, with 22 commits across four dates. Day 5 was subsequently published at 9f7f06e. This document records the pre-publication review. See [readiness](READINESS.md) for current results. Sign-in controls and the development proxy are included. LAN addresses stay in ignored local configuration.
 
 ## Genuine provider evidence
 
@@ -39,4 +39,4 @@ Keep Google until the user chooses otherwise. Actual Gemini tool use and a norma
 
 ## Final local checks
 
-Frozen install, private data validation, lint, typecheck, 19 unit tests, 77 PostgreSQL integration tests, repeat with TEST_UPGRADE=1, production build, one Playwright test and git diff --check passed. This is 97 distinct tests including the previous 95. No hosted Day 5 CI run. The verifier, independent SDK process and staging builds were also exercised locally. Never upload a staging copy after building into it. Generate a clean one.
+Frozen install, private data validation, lint, typecheck, 19 unit tests, 77 PostgreSQL integration tests, repeat with TEST_UPGRADE=1, production build, one Playwright test and git diff --check passed. This is 97 distinct tests including the previous 95. The subsequent hosted Day 5 run passed all 97 tests. The verifier, independent SDK process and staging builds were also exercised locally. Never upload a staging copy after building into it. Generate a clean one.

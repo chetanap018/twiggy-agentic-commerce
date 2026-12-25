@@ -2,25 +2,17 @@
 
 India AI Open 2026 · Round 2 · AI Engineer Build track
 
-## Day 5 local milestone
+[Live application](https://twiggy-genie-web-ten.vercel.app) · [API health](https://twiggy-genie-api-black.vercel.app/api/health) · [Streamable HTTP MCP](https://twiggy-genie-api-black.vercel.app/mcp)
 
-Twiggy Genie is a simulated food ordering assistant. Next.js proxies authenticated browser requests to Express. Genie uses Google Gemini or Groq through the AI SDK and an owner-scoped Streamable HTTP MCP client. Shared PostgreSQL transactions enforce commerce policy. See [architecture](ARCHITECTURE.md), [14 tool contracts](docs/DAY3.md) including [recent order memory](docs/DAY4.md), [security review](docs/REVIEW.md) and [AI assistance](docs/AI_USAGE.md).
+## Final readiness
 
-**Not deployed or ready to submit.** A real Gemini turn on an isolated synthetic catalogue produced a ₹280 preview in 55.032 seconds. A separate test shopper action placed one order in 111 ms. The official catalogue run completed only one clarification before free quota ran out.
+Twiggy Genie is a simulated shopping assistant. Next.js securely proxies browser requests to Express. The deployed Genie uses Groq openai/gpt-oss-120b over the AI SDK and makes authenticated Streamable HTTP calls to the public MCP service. Google Gemini remains configurable. Neon PostgreSQL stores conversations, approvals and commerce state.
 
-| Official run first | Observed |
-|---|---|
-| Supplied / attempted / completed / passed | 40 / 5 / 1 / 1 |
-| Failures / unrun | Three timeouts, one daily quota failure / 35 unrun |
-| Success by intended / attempted / completed | 2.5% / 20% / 100% |
-| Observed constraint violations | 0/5 attempts, insufficient evidence of general compliance |
-| Mean tools / elapsed time across all attempts, including failures | 2.4 / 93.792 seconds |
-| Known input / output tokens | 23,719 / 566, partial |
-| Estimated paid equivalent | $0.01991175 partial, free quota only |
+The production frontend and API passed public HTTPS checks. An external Inspector listed 14 tools, placed and cancelled a simulated order, and rejected replay and cross-user access. Browser tests verified a genuine Groq order and a separate high-value approval flow. No competition submission has been made.
 
-Local verification passed 19 unit, 77 integration and one Playwright test. The same 77 passed the upgrade run. No hosted Day 5 CI was triggered. Use the setup below with a dedicated test database. The selected provider is Google gemini-3.6-flash. Groq is configurable but has no live benchmark. Only one official case completed in 91.386 seconds, below the required 25 cases. Neon development matches migrations 0000–0002. The strict pnpm db:verify check will report migration drift until 0003 is applied separately. Local LAN development is opt-in via DEV_LAN_HOSTS in apps/web/.env.development.local. Use only trusted networks with synthetic accounts. Use pnpm eval:check then pnpm eval:preflight. See [evaluation commands and methodology](docs/EVALUATIONS.md) before using pnpm eval:smoke or pnpm eval:run. EVAL_RUN=first pnpm eval:report reads the private local baseline. No generated requests run in CI.
+The primary Groq evaluation attempted 40 supplied cases. It passed 23, including 18 of 32 completed model cases and five deterministic clarifications. Three attempts were interrupted. A separate Groq 20B recovery run completed the three interrupted cases and passed one. Across both Groq runs, 35 distinct cases had real model completions and five were deterministic. Recovery results do not change the primary score. No observed rule violations were recorded, but no order was placed in the primary run either. Gemini placed one in a separate overlapping sample. See the [per-case evidence](docs/EVALUATIONS.md). The current local suite passed 100 distinct tests.
 
-[Day 5 handoff](docs/DAY5.md) · [Deployment and smoke tests](docs/DEPLOYMENT.md) · [58 walkthrough questions](docs/WALKTHROUGH.md) · [Readiness](docs/SUBMISSION.md)
+The published Day 5 baseline has 29 commits on five dates and 97 passing tests in [Day 5 hosted CI](https://github.com/chetanap018/twiggy-agentic-commerce/actions/runs/51787549208). Vercel deployments were staged independently of Git. See [main CI runs](https://github.com/chetanap018/twiggy-agentic-commerce/actions/workflows/ci.yml?query=branch%3Amain) for subsequent revisions. See [current evidence](docs/READINESS.md), [official evaluations](docs/EVALUATIONS.md), [deployment and live checks](docs/DEPLOYMENT.md), [technical walkthrough](docs/WALKTHROUGH.md), [submission draft](docs/SUBMISSION.md) and [AI disclosure](docs/AI_USAGE.md).
 
 ## Day 4 development milestone (historical)
 
@@ -115,11 +107,11 @@ pnpm dev
 
 A single direct development URI also works with an empty migration variable. The CLI rejects a pooled migration target, mismatched host or database and the reserved test name. Both migration and seed use the direct connection. Remote connections verify certificates. `DB_SSL=auto` selects TLS for remote hosts and honors local sslmode. Only loopback allows disabling TLS. Supported URL parameters are sslmode, channel_binding and application_name. Tests determine TLS independently from their own URL. See [node-postgres SSL configuration](https://node-postgres.com/features/ssl).
 
-## Vercel production plan
+## Vercel production
 
 Use two projects from this workspace. **twiggy-genie-web** runs Next.js and streams selected same-origin browser requests to **twiggy-genie-api**, the Node.js Express function. Evaluators call POST /api/eval/token on the API origin. External clients and Genie use its public /mcp URL with bearer authentication. Both REST and MCP use the same Neon PostgreSQL transactions.
 
-Follow the [deployment runbook](docs/DEPLOYMENT.md) for free-tier checks, a clean Neon database, migration 0003, protected settings and sanitized CLI deployments. Run pnpm deploy:stage locally. Never upload this working directory. Neither production URL has been verified.
+Follow the [deployment runbook](docs/DEPLOYMENT.md) for free-tier checks, a clean Neon database, migration 0003, protected settings and sanitized CLI deployments. Run pnpm deploy:stage locally. Never upload this working directory. Deploy only sanitized copies. Production uses a separate Neon database and restricted login.
 
 ### Local PostgreSQL
 

@@ -12,7 +12,7 @@ flowchart LR
   MCP --> Commerce
 ```
 
-The workspace targets two Vercel projects. twiggy-genie-web runs Next.js. twiggy-genie-api exports Express from apps/server/src/app.ts as a single Node.js function. The local listener is excluded from uploads. Fluid compute can run concurrent requests in one instance. Only the module-level Neon pool and provider backoff hints are reused. Vercel manages idle pool cleanup. Each MCP POST gets its own stateless handler, and each Genie turn connects over public HTTPS with a temporary user credential. The web proxy and API never hold a commerce transaction open across inference.
+Two Vercel projects serve the workspace. See [production evidence](docs/DEPLOYMENT.md). twiggy-genie-web runs Next.js. twiggy-genie-api exports Express from apps/server/src/app.ts as a single Node.js function. The local listener is excluded from uploads. Fluid compute can run concurrent requests in one instance. Only the module-level Neon pool and provider backoff hints are reused. Vercel manages idle pool cleanup. Each MCP POST gets its own stateless handler, and each Genie turn connects over public HTTPS with a temporary user credential. The web proxy and API never hold a commerce transaction open across inference.
 
 ```mermaid
 erDiagram
@@ -147,7 +147,7 @@ flowchart LR
   G --> N
 ```
 
-These are deployment targets. The evaluator instead uses a loopback Express listener, isolated PostgreSQL schema and authorized catalogue. Only evals reads expected outcomes for scoring. Explicit browser actions travel separately from model calls. The proxy forwards NDJSON and SSE with abort signals. A lost response requires reconciliation before another action.
+The deployment uses Groq openai/gpt-oss-120b. A short provider Retry-After on a rejected buffered Groq generation permits up to three bounded waits per turn. Neither the approval action nor an MCP write participates in model retries. The evaluator instead uses a loopback Express listener, isolated PostgreSQL schema and authorized catalogue. Only evals reads expected outcomes for scoring. Explicit browser actions travel separately from model calls. The proxy forwards NDJSON and SSE with abort signals. A lost response requires reconciliation before another action.
 
 ```mermaid
 stateDiagram-v2
