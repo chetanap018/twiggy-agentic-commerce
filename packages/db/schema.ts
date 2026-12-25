@@ -336,3 +336,13 @@ export const preferences = pgTable("user_preferences", {
   inferred: jsonb(),
   ...stamps(),
 });
+
+export const requestLimits = pgTable(
+  "request_limits",
+  {
+    bucket: text("bucket").primaryKey(),
+    hits: integer("hits").notNull(),
+    expires: timestamp("expires", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("request_limits_expiry").on(table.expires)],
+);

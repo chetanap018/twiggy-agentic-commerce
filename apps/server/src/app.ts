@@ -4,7 +4,7 @@ import { commerce } from "./commerce/routes.js";
 import { Failure } from "./commerce/policies.js";
 import express, { type Response, type ErrorRequestHandler } from "express";
 import { randomUUID } from "node:crypto";
-import { rateLimit } from "express-rate-limit";
+import { limiter } from "./limits.js";
 import cookies from "cookie-parser";
 import { z } from "zod";
 import {
@@ -47,6 +47,24 @@ function fail(res: Response, status: number, code: string) {
   res.status(status).json({ error: { code, request_id: res.locals.id } });
 }
 export const app = express();
+export default app;
+if (process.env.VERCEL === "1") {
+  const api = new URL(process.env.API_ORIGIN ?? "");
+  if (
+    process.env.NODE_ENV !== "production" ||
+    api.protocol !== "https:" ||
+    api.origin !== process.env.API_ORIGIN ||
+    api.origin === origin ||
+    process.env.MCP_ENDPOINT !== api.origin + "/mcp" ||
+    process.env.MCP_HOSTS !== api.hostname ||
+    (process.env.PROXY_SECRET?.length ?? 0) < 32
+  )
+    throw Error("Invalid production origins or proxy configuration");
+  app.use((req, res, next) => {
+    if (req.headers.host !== api.host) return res.sendStatus(403);
+    next();
+  });
+}
 app.disable("x-powered-by");
 app.use((req, res, next) => {
   const id = randomUUID();
@@ -93,8 +111,9 @@ app.use((req, res, next) => {
     return fail(res, 415, "JSON_REQUIRED");
   next();
 });
+app.get("/api/health", (_, res) => res.json({ ok: true }));
 app.use(
-  rateLimit({
+  limiter("api", {
     windowMs: 60000,
     limit: z.coerce
       .number()
@@ -105,7 +124,13 @@ app.use(
   }),
 );
 app.use(express.json({ limit: "16kb" }), cookies());
-app.get("/api/health", (_, res) => res.json({ ok: true }));
+if (process.env.NODE_ENV === "production") {
+  app.post("/api/eval/token", limiter("eval", { windowMs: 60000, limit: 60 }));
+  app.post(
+    ["/api/auth/login", "/api/auth/register"],
+    limiter("auth", { windowMs: 60000, limit: 30 }),
+  );
+}
 app.post("/api/eval/token", async (req, res) => {
   res.json({ token: await createUser(profile.parse(req.body)) });
 });
@@ -169,7 +194,7 @@ app.use(tokenPath, (req, res, next) => {
 });
 app.post(
   tokenPath,
-  rateLimit({
+  limiter("issue", {
     windowMs: 3600000,
     limit: 10,
     keyGenerator: (_, res) => z.uuid().parse(res.locals.identity?.user_id),

@@ -4,11 +4,13 @@
   "packageManager": "pnpm@10.33.2",
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/groq": "^4.0.102",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource/fraunces": "^5.3.2",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/node": "^2.1.3",
     "@modelcontextprotocol/server": "^2.6.0",
+    "@vercel/functions": "^4.0.8",
     "ai": "^7.1.18",
     "argon2": "^0.45.3",
     "cookie-parser": "^1.4.7",
@@ -48,7 +50,7 @@
     "dev": "concurrently -k \"node --watch --import tsx apps/server/src/server.ts\" \"next dev apps/web --webpack\"",
     "build": "tsc && next build apps/web --webpack",
     "start": "node dist/apps/server/src/server.js",
-    "lint": "eslint apps packages tests",
+    "lint": "eslint apps packages tests evals ops",
     "typecheck": "tsc --noEmit && tsc -p apps/web --noEmit",
     "test": "vitest run tests/unit.test.ts",
     "test:integration": "vitest run tests/integration.test.ts tests/genie.test.ts --testTimeout=30000 --hookTimeout=30000",
@@ -58,6 +60,17 @@
     "db:down": ".local-postgres/runtime/bin/pg_ctl -D .local-postgres/data stop -m fast",
     "db:migrate": "node --import tsx packages/db/run.ts migrate",
     "db:seed": "node --import tsx packages/db/run.ts seed",
-    "test:browser": "vitest run tests/browser.test.ts --hookTimeout=30000"
+    "test:browser": "vitest run tests/browser.test.ts --hookTimeout=30000",
+    "eval:check": "NODE_ENV=test node --import tsx evals/runner.ts check",
+    "eval:smoke": "NODE_ENV=test node --import tsx evals/runner.ts smoke",
+    "eval:run": "NODE_ENV=test node --import tsx evals/runner.ts run",
+    "eval:report": "NODE_ENV=test node --import tsx evals/runner.ts report",
+    "eval:preflight": "NODE_ENV=test node --import tsx evals/runner.ts preflight",
+    "db:verify": "node --import tsx ops/verify.ts",
+    "deploy:stage": "node ops/stage.mjs",
+    "smoke:mcp": "node --import tsx ops/smoke.ts"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

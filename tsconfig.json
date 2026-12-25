@@ -12,6 +12,8 @@
     "apps/server/**/*.ts",
     "packages/**/*.ts",
     "tests/**/*.ts",
-    "drizzle.config.ts"
+    "drizzle.config.ts",
+    "evals/**/*.ts",
+    "ops/**/*.ts"
   ]
 }

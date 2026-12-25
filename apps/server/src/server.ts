@@ -5,7 +5,9 @@ import { app } from "./app.js";
 let stage =
   "PostgreSQL unavailable. Check database service, DATABASE_URL, TLS and pnpm db:migrate.";
 try {
-  await pool.query("select 1 from user_profiles, dishes limit 0");
+  await pool.query(
+    "select 1 from user_profiles, dishes, carts, orders, conversations, messages limit 0",
+  );
   stage = "HTTP listener unavailable. Check PORT and any existing server.";
   const server = app.listen(
     Number(process.env.PORT ?? 4000),

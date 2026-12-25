@@ -26,3 +26,12 @@ next-env.d.ts
 *.env.local
 *.zip
 .idea/
+.eval-runs/
+.deploy-*/
+
+# Local platform links, credentials and private artifacts
+.vercel/
+.vercel*.json
+*.sqlite*
+*.db
+*.jsonl

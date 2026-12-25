@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
+import { limiter } from "../limits.js";
 import { z } from "zod";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
@@ -26,7 +26,7 @@ export function mcp(web: string) {
     .max(1048576)
     .parse(process.env.MCP_BYTES ?? 32768);
   router.use(
-    rateLimit({
+    limiter("mcp", {
       windowMs: 60000,
       limit: z.coerce
         .number()
