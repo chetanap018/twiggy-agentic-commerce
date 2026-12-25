@@ -14,6 +14,7 @@ afterAll(close);
 vi.stubEnv("RATE_LIMIT", "1000");
 afterAll(() => vi.unstubAllEnvs());
 const { app } = await import("../apps/server/src/app.js");
+const { limiter } = await import("../apps/server/src/limits.js");
 const { seed } = await import("../packages/db/seed.js");
 const { revoke, authenticateBearer, updateProfile } =
   await import("../packages/db/auth.js");
@@ -1546,4 +1547,147 @@ test("MCP identical RPC IDs and session headers preserve bearer ownership", asyn
     return output.view_cart.parse(message.result.structuredContent).total;
   }
   expect(await Promise.all(tokens.map(view))).toEqual([300, 0]);
+});
+
+test.each([
+  ["veg", [], "D9003"],
+  ["veg", [], "D9002"],
+  ["jain", [], "D9004"],
+  ["eggetarian", [], "D9003"],
+  ["nonveg", ["soy"], "D9002"],
+  ["nonveg", ["peanut"], "D9002"],
+  ["nonveg", ["egg"], "D9002"],
+  ["nonveg", ["dairy"], "D9004"],
+  ["nonveg", ["tree_nut"], "D9004"],
+  ["nonveg", ["shellfish"], "D9003"],
+  ["nonveg", ["peanut", "soy", "egg"], "D9002"],
+] as const)(
+  "MCP enforces saved %s %j against %s despite weaker restrictions",
+  async (diet, allergens, dish_id) => {
+    const c = await connect(await issue({ ...p, diet, allergens }), endpoint);
+    try {
+      await expect(
+        c.call("add_to_cart", {
+          dish_id,
+          restrictions: { diet: "nonveg", allergens: [] },
+        }),
+      ).rejects.toThrow(/DIET|ALLERGEN/);
+      expect((await c.call("view_cart", {})).total).toBe(0);
+    } finally {
+      await c.close();
+    }
+  },
+);
+
+test("MCP denies cookie-only and expired credentials", async () => {
+  const remote = request(endpoint.slice(0, -4));
+  const a = await api
+    .post("/api/auth/register")
+    .send({ ...account(), ...p })
+    .expect(201);
+  await remote
+    .post("/mcp")
+    .set("Cookie", a.headers["set-cookie"][0].split(";")[0])
+    .expect(401);
+  const token = await issue();
+  await pool.query("update mcp_tokens set expires_at=now() where user_id=$1", [
+    (await read(token)).body.user_id,
+  ]);
+  await remote
+    .post("/mcp")
+    .set("Authorization", "Bearer " + token)
+    .expect(401);
+});
+
+test("MCP exact budget, quantity and authoritative fields", async () => {
+  const c = await connect(await issue({ ...p, budget: 300 }), endpoint);
+  try {
+    const line = { dish_id: "D9001" };
+    await expect(
+      c.call("add_to_cart", { ...line, restrictions: { budget: 299 } }),
+    ).rejects.toThrow("BUDGET");
+    for (const args of [
+      { price: 1 },
+      { quantity: 51 },
+      { restrictions: { allergens: ["unknown"] } },
+      { user_id: randomUUID() },
+    ]) {
+      expect(
+        await c.raw("add_to_cart", { ...line, ...args }).then(
+          (r) => r.isError,
+          () => true,
+        ),
+      ).toBe(true);
+    }
+    expect((await c.call("add_to_cart", line)).total).toBe(300);
+    await expect(c.call("add_to_cart", line)).rejects.toThrow("BUDGET");
+    const preview = await c.call("preview_order", {});
+    expect((await c.call("view_cart", {})).total).toBe(300);
+    expect(
+      await c
+        .raw("place_order", {
+          confirmation_id: preview.confirmation_id,
+          approveExtra: true,
+        })
+        .then(
+          (r) => r.isError,
+          () => true,
+        ),
+    ).toBe(true);
+  } finally {
+    await c.close();
+  }
+});
+
+test("independent SDK process checks isolation, checkout, replay and cancellation", async () => {
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  for (const mode of ["legacy", "auto"]) {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ["--import", "tsx", "ops/smoke.ts"],
+      {
+        env: {
+          NODE_ENV: "test",
+          SMOKE_MODE: mode,
+          SMOKE_ORIGIN: endpoint.slice(0, -4),
+          SMOKE_CONSENT: "one-simulated-order-under-501",
+        },
+        timeout: 15000,
+      },
+    );
+    expect(stdout).toContain("tools: 14");
+    expect(stdout).toContain("placed: true");
+    expect(stdout).toContain(mode === "auto" ? "2026-07-28" : "2025-11-25");
+  }
+});
+
+test("Vercel replicas share request limits and only trust authenticated proxy addresses", async () => {
+  const { default: express } = await import("express");
+  const secret = randomUUID();
+  vi.stubEnv("VERCEL", "1");
+  vi.stubEnv("PROXY_SECRET", secret);
+  try {
+    function replica() {
+      const server = express();
+      server.get(
+        "/",
+        limiter("replica", { windowMs: 60000, limit: 1 }),
+        (_, res) => res.sendStatus(204),
+      );
+      return request(server)
+        .get("/")
+        .set("x-vercel-forwarded-for", "192.0.2.1")
+        .set("x-twiggy-ip", "192.0.2.2");
+    }
+    const responses = await Promise.all([
+      replica(),
+      replica().set("x-twiggy-secret", randomUUID()),
+    ]);
+    expect(responses.map((r) => r.status).sort()).toEqual([204, 429]);
+    await replica().set("x-twiggy-secret", secret).expect(204);
+    await replica().set("x-twiggy-secret", secret).expect(429);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
