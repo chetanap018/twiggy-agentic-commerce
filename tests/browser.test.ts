@@ -79,6 +79,29 @@ test("Playwright fresh desktop and mobile sessions through Next proxy with scrip
                 configurable: true,
               });
           });
+        else
+          await page.addInitScript(() => {
+            // Supply only a transcript event. No microphone access or automatic send.
+            class Recognition {
+              onresult?: (e: { results: { transcript: string }[][] }) => void;
+              onend?: () => void;
+              start() {
+                queueMicrotask(() => {
+                  this.onresult?.({
+                    results: [[{ transcript: "Add a millet bowl" }]],
+                  });
+                  this.onend?.();
+                });
+              }
+              stop() {
+                this.onend?.();
+              }
+            }
+            Object.defineProperty(window, "SpeechRecognition", {
+              value: Recognition,
+              configurable: true,
+            });
+          });
         await page.goto(origin);
         await button("New here? Create account");
         await credentials();
@@ -97,6 +120,19 @@ test("Playwright fresh desktop and mobile sessions through Next proxy with scrip
         await page.getByText("craving today?").waitFor();
         await page.getByRole("dialog").waitFor({ state: "hidden" });
         await page.screenshot({ path: "/tmp/twiggy-home-" + width + ".png" });
+        if (width === 1360) {
+          let writes = 0;
+          page.on("request", (req) => {
+            if (req.method() === "POST" && req.url().includes("/api/genie/"))
+              writes++;
+          });
+          await button("Dictate");
+          const draft = page.getByLabel("Message Genie");
+          await expect.poll(() => draft.inputValue()).toBe("Add a millet bowl");
+          await draft.fill("Add a vegetarian millet bowl");
+          expect(await draft.inputValue()).toBe("Add a vegetarian millet bowl");
+          expect(writes).toBe(0);
+        }
         script.push(
           ["search_restaurants", { max_price: 300 }],
           ["add_to_cart", { dish_id: "D9001" }],
@@ -179,6 +215,30 @@ test("Playwright fresh desktop and mobile sessions through Next proxy with scrip
             .first()
             .waitFor();
           await page.screenshot({ path: "/tmp/twiggy-track.png" });
+          // Reload disconnects the first SSE stream. The next stream must
+          // reconcile all transitions from the persisted simulated order.
+          const reconnect = page.waitForResponse(
+            (r) => r.url().includes("/api/genie/track/") && r.status() === 200,
+            { timeout: 15000 },
+          );
+          await page.reload();
+          expect((await reconnect).headers()["content-type"]).toContain(
+            "text/event-stream",
+          );
+          await page
+            .getByText("DELIVERED", { exact: true })
+            .waitFor({ timeout: 65000 });
+          const history = await page
+            .getByLabel("Order timeline")
+            .locator("li")
+            .allTextContents();
+          expect(history.map((t) => t.replace(/\d.*$/, "").trim())).toEqual([
+            "placed",
+            "accepted",
+            "preparing",
+            "out for delivery",
+            "delivered",
+          ]);
           await nav("Profile");
           await field("budget", "3000");
           await button("Save preferences");
@@ -226,4 +286,4 @@ test("Playwright fresh desktop and mobile sessions through Next proxy with scrip
   } finally {
     web.kill("SIGTERM");
   }
-}, 90000);
+}, 145000);

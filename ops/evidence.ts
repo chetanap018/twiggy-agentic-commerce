@@ -51,6 +51,19 @@ console.log(
       ...summary(rows, ids.length),
       total_tools: rows.flatMap((r) => r.turns.flatMap((t) => t.tools)).length,
       total_requests: rows.reduce((n, r) => n + r.requests, 0),
+      cases_with_cart_add: rows.filter((r) =>
+        r.turns.some((t) =>
+          t.tools.some((tool) => tool.name === "add_to_cart" && tool.ok),
+        ),
+      ).length,
+      previews: rows.filter((r) => r.preview).length,
+      placements_after_confirmation: rows.filter(
+        (r) =>
+          r.preview &&
+          r.actions.includes("confirm") &&
+          r.orders === 1 &&
+          !r.violations.length,
+      ).length,
       orders: rows.reduce((n, r) => n + (r.orders ?? 0), 0),
       failures: Object.fromEntries(failures),
       no_request_completions: rows.filter(

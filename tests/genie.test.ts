@@ -540,3 +540,135 @@ test("follow-up search cannot weaken a saved spice range", async () => {
     max_spice_level: 4,
   });
 });
+
+test("delegated discovery ranks a verified shortlist and stops before consent", async () => {
+  const a = await account();
+  script.push(["search_restaurants", {}]);
+  const result = await a.run({
+    kind: "chat",
+    text: "Please get me a vegetarian meal below ₹410.",
+  });
+  expect(prompts).toHaveLength(1);
+  expect((await a.read()).pending?.preview.total).toBe(300);
+  expect(result.text).not.toMatch(/confirmation_id|sealed/);
+  expect((await a.web.get("/api/orders")).body.items).toHaveLength(0);
+});
+test("a search for ordering options cannot grant write access, repeat reads reuse this turn only", async () => {
+  const a = await account();
+  script.push(
+    ["search_restaurants", {}],
+    ["search_restaurants", {}],
+    ["view_cart", {}],
+    ["add_to_cart", { dish_id: "D9001" }],
+    "Here are the choices.",
+  );
+  const response = await a.run({
+    kind: "chat",
+    text: "Could you show me something I can order?",
+  });
+  expect(response.text.match(/"type":"start"/g)).toHaveLength(2);
+  expect((await a.web.get("/api/cart")).body.total).toBe(0);
+});
+test("delegation cannot bypass omitted spice and allergen filters or exact totals", async () => {
+  const a = await account();
+  script.push(
+    ["search_restaurants", {}],
+    ["add_to_cart", { dish_id: "D9004" }],
+    "No eligible choices.",
+  );
+  await a.run({
+    kind: "chat",
+    text: "Order something spicy without dairy for exactly ₹350.",
+  });
+  expect((await a.web.get("/api/cart")).body.total).toBe(0);
+  expect((await a.read()).pending).toBeUndefined();
+});
+
+test("an incremental edit revokes the old handle and respects the saved total", async () => {
+  const a = await account();
+  await a.profile({ budget: 610 });
+  const handle = await a.prepare();
+  await a.run({ kind: "chat", text: "Add another." });
+  await a.run({ kind: "confirm", handle }).expect(409);
+  expect((await a.web.get("/api/cart")).body.total).toBe(600);
+  await a.run({ kind: "chat", text: "Add another one!" });
+  expect((await a.web.get("/api/cart")).body.total).toBe(600);
+  expect(prompts).toHaveLength(0);
+  expect((await a.web.get("/api/orders")).body.items).toHaveLength(0);
+});
+test("comparative discovery leaves the original cart reviewable and only swaps to a cheaper milder dish", async () => {
+  const a = await account();
+  await a.run({ kind: "browse", query: "" });
+  await a.run({ kind: "add", dish_id: "D9004", quantity: 1 });
+  script.push(
+    ["search_restaurants", {}],
+    ["remove_from_cart", { dish_id: "D9004" }],
+    "One option.",
+  );
+  await a.run({ kind: "chat", text: "Show a cheaper and less spicy dish." });
+  expect(
+    (await a.read()).history
+      .at(-1)
+      .content.options.map((o: { dish_id: string }) => o.dish_id),
+  ).toEqual(["D9001"]);
+  await a.run({ kind: "preview" });
+  expect((await a.read()).pending.preview.total).toBe(350);
+  script.push(
+    ["search_restaurants", {}],
+    [
+      "replace_cart_item",
+      { old_dish_id: "D9004", dish_id: "D9001", quantity: 1 },
+    ],
+    "Swapped.",
+  );
+  await a.run({
+    kind: "chat",
+    text: "Swap the loaf for a cheaper and less spicy option.",
+  });
+  expect((await a.web.get("/api/cart")).body.total).toBe(300);
+  expect((await a.read()).pending).toBeUndefined();
+});
+test("a named removal cannot target an unrelated single line", async () => {
+  const a = await account();
+  await a.prepare();
+  script.push(["remove_from_cart", { dish_id: "D9001" }], "No such item.");
+  await a.run({ kind: "chat", text: "Remove the sandwich." });
+  expect((await a.web.get("/api/cart")).body.total).toBe(300);
+});
+test("a previous purchase does not authorize a newly excluded ingredient", async () => {
+  const a = await account();
+  await a.run({ kind: "browse", query: "loaf" });
+  await a.run({ kind: "add", dish_id: "D9004", quantity: 1 });
+  await a.run({ kind: "preview" });
+  await a.run({ kind: "confirm", handle: (await a.read()).pending.handle });
+  expect((await a.web.get("/api/orders")).body.items).toHaveLength(1);
+  const recall = async () => {
+    script.push(
+      ["recent_orders", {}],
+      ["search_restaurants", { dish_name: "loaf" }],
+      "Checked the menu.",
+    );
+    await a.run({ kind: "chat", text: "Can I still get my usual?" });
+    expect(prompts.at(-1)).toContain("frequent");
+    return (await a.read()).history.at(-1).content.options;
+  };
+  expect(await recall()).toMatchObject([{ dish_id: "D9004" }]);
+  await a.profile({ allergens: ["peanut", "dairy"] });
+  expect(await recall()).toEqual([]);
+  expect((await a.web.get("/api/cart")).body.total).toBe(0);
+});
+test("a conditional request or existing cart never triggers delegated selection", async () => {
+  for (const existing of [true, false]) {
+    const a = await account();
+    if (existing) await a.prepare();
+    script.push(["search_restaurants", {}], "Found options.");
+    await a.run({
+      kind: "chat",
+      text: existing
+        ? "Order a veg meal under 450."
+        : "Order a veg meal under 450 only if my friend agrees.",
+    });
+    expect((await a.web.get("/api/cart")).body.total).toBe(existing ? 300 : 0);
+    expect((await a.read()).pending).toBeUndefined();
+  }
+});

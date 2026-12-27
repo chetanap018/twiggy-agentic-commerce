@@ -1,3 +1,8 @@
+import {
+  bestMatch,
+  delegatedMeal,
+} from "../apps/server/src/genie/selection.js";
+import type { Option } from "../apps/server/src/genie/state.js";
 import { test, expect } from "vitest";
 import { testTarget } from "./database.js";
 import { connection, maintenanceUrl } from "../packages/db/config.js";
@@ -339,4 +344,49 @@ test("evaluation shopper does not treat a mention or negation as placement conse
   }
   expect(requestsPlacement("Please order one millet")).toBe(true);
   expect(requestsPlacement("Get me a snack")).toBe(true);
+});
+
+test("delegation requires clear permission and stays out of named or compound requests", () => {
+  expect(delegatedMeal("Please prepare a Jain dish within 26 minutes.")).toBe(
+    true,
+  );
+  for (const request of [
+    "Can I order vegetarian food?",
+    "Order a dish under 275 only if my guest agrees",
+    "Order a Jain dish from River Table",
+    "Order a vegetarian meal and a drink",
+    "Order something spicy for two",
+    "Order a spicy meal without sesame",
+    "Order a veggie dish but wait for me to pick",
+    "I might order a vegetarian meal",
+    "Order a Jain dish under 400, below 250",
+    "Order something.",
+  ])
+    expect(delegatedMeal(request)).toBe(false);
+});
+test("eligible shortlist ranking is stable, prioritizes rating then time then cost and preserves card order", () => {
+  const dish: Option = {
+    dish_id: "D9800",
+    restaurant_id: "R980",
+    restaurant: "Mountain",
+    name: "Green bowl",
+    price: 210,
+    veg_type: "veg",
+    spice_level: 1,
+    allergens: [],
+    jain_friendly: true,
+    rating: 4.7,
+    prep_minutes: 12,
+    estimated_delivery_minutes: 22,
+  };
+  const shortlist = [
+    { ...dish, dish_id: "D9801", rating: 4.6, price: 95 },
+    { ...dish, dish_id: "D9802", estimated_delivery_minutes: 23, price: 110 },
+    { ...dish, dish_id: "D9803", price: 230 },
+    { ...dish, dish_id: "D9804" },
+    dish,
+  ];
+  expect(bestMatch(shortlist)).toBe(dish);
+  expect(shortlist.at(-1)).toBe(dish);
+  expect(bestMatch([])).toBeUndefined();
 });

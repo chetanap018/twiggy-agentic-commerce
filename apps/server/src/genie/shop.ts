@@ -97,6 +97,13 @@ function explicit(text: string) {
         : /\bveg(?:etarian)?\b/i.test(text) && !/non[ -]?veg/i.test(text)
           ? "veg"
           : undefined,
+      min_spice_level:
+        /\bspicy\b/i.test(text) &&
+        !/\b(?:less|not|no|mildly|too|non|avoid|without)\b[^,.!]*\bspicy\b/i.test(
+          text,
+        )
+          ? 3
+          : undefined,
       allergens: exclusions(text),
     }),
   };
@@ -133,10 +140,27 @@ export function shop(
       s[key] = exact;
     }
   }
+  // Relative preferences describe a replacement, not the current cart.
+  let comparison: Rules = {};
+  function compare(bounds: Rules) {
+    comparison = tighten(comparison, bounds);
+  }
+  let lastSearch: string | undefined;
   async function search(q: Rules, rid?: string) {
-    remember(q);
+    // A model can restate the relative bound. Do not persist it as a
+    // permanent restriction on the original line after a read-only search.
+    remember({
+      ...q,
+      ...(comparison.max_price !== undefined ? { max_price: undefined } : {}),
+      ...(comparison.max_spice_level !== undefined
+        ? { max_spice_level: undefined }
+        : {}),
+    });
     const active = cart ?? (await view());
-    const base = tighten(s.rules, {
+    if (comparison.max_price !== undefined) compare({ max_price: q.max_price });
+    if (comparison.max_spice_level !== undefined)
+      compare({ max_spice_level: q.max_spice_level });
+    const base = tighten(tighten(s.rules, comparison), {
       allergens: active.restrictions.allergens,
       budget: active.effective_budget,
     });
@@ -148,6 +172,8 @@ export function shop(
       is_open: true,
       limit: Math.min(q.limit ?? 6, 10),
     };
+    const key = JSON.stringify([rid, params]);
+    if (lastSearch === key) return s.options;
     const rows = rid
       ? [await call("get_menu", { ...params, restaurant_id: rid })]
       : (await call("search_restaurants", params)).items;
@@ -168,12 +194,18 @@ export function shop(
             d.price * (q.quantity ?? 1) === s.exact_total),
       )
       .slice(0, 50);
+    lastSearch = key;
     emit("options", s.options);
     return s.options;
   }
-  async function check(rid: string, dish: string, quantity: number) {
+  async function check(
+    rid: string,
+    dish: string,
+    quantity: number,
+    replacement = false,
+  ) {
     const menu = await call("get_menu", {
-      ...s.rules,
+      ...(replacement ? tighten(s.rules, comparison) : s.rules),
       restaurant_id: rid,
       quantity,
       limit: 50,
@@ -199,6 +231,7 @@ export function shop(
   ) {
     if (editing || uncertain)
       throw new SafeError("Check the current cart before another edit.");
+    lastSearch = undefined;
     editing = true;
     try {
       const current = cart ?? (await view());
@@ -229,7 +262,7 @@ export function shop(
         const count =
           args.quantity +
           (kind === "add_to_cart" ? (existing?.quantity ?? 0) : 0);
-        await check(rid, args.dish_id, count);
+        await check(rid, args.dish_id, count, kind === "replace_cart_item");
         const { diet, budget, allergens } = s.rules;
         const payload = { ...args, restrictions: { diet, budget, allergens } };
         uncertain = true;
@@ -342,6 +375,7 @@ export function shop(
     preview,
     approve,
     constrain,
+    compare,
     get cart() {
       return cart;
     },

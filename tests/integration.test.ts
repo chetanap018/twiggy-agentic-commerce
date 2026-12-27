@@ -12,6 +12,7 @@ const { pool, close } = await isolatedDatabase();
 afterAll(close);
 // Synthetic shoppers share one loopback IP in this suite.
 vi.stubEnv("RATE_LIMIT", "1000");
+vi.stubEnv("MCP_RATE", "1000");
 afterAll(() => vi.unstubAllEnvs());
 const { app } = await import("../apps/server/src/app.js");
 const { limiter } = await import("../apps/server/src/limits.js");
@@ -1659,6 +1660,127 @@ test("independent SDK process checks isolation, checkout, replay and cancellatio
     expect(stdout).toContain("tools: 14");
     expect(stdout).toContain("placed: true");
     expect(stdout).toContain(mode === "auto" ? "2026-07-28" : "2025-11-25");
+  }
+});
+
+// Complement the existing transport, confirmation race and ownership tests
+// with combinations that can only pass when the same dish meets every filter.
+test("MCP combines spice, vegetarian diet, strict line cost and allergy on one result", async () => {
+  const c = await mcpShopper({ ...p, budget: 750 });
+  try {
+    await pool.query("update dishes set spice_level=4 where id='D9001'");
+    await pool.query(
+      "update dishes set spice_level=5,price=200,allergens='{peanut}' where id='D9004'",
+    );
+    const filters = {
+      diet: "veg",
+      min_spice_level: 3,
+      quantity: 2,
+      allergens: ["peanut"],
+    } as const;
+    const search = (budget: number) =>
+      c.call("search_restaurants", {
+        ...filters,
+        allergens: [...filters.allergens],
+        budget,
+      });
+    expect((await search(599)).items).toHaveLength(0);
+    const hits = await search(600);
+    expect(JSON.stringify(hits)).not.toContain("Moon Station");
+    expect(hits.items.flatMap((r) => r.dishes.map((d) => d.dish_id))).toEqual([
+      "D9001",
+    ]);
+    const cart = await c.call("add_to_cart", {
+      ...bowl,
+      quantity: 2,
+      restrictions: { budget: 600 },
+    });
+    await expect(
+      c.call("update_cart_item", { ...bowl, quantity: 3 }),
+    ).rejects.toThrow("BUDGET_EXCEEDED");
+    expect(await c.call("view_cart", {})).toMatchObject({
+      total: 600,
+      cart_version: cart.cart_version,
+    });
+    expect(
+      (
+        await pool.query("select quantity from cart_items where cart_id=$1", [
+          cart.cart_id,
+        ])
+      ).rows,
+    ).toEqual([{ quantity: 2 }]);
+  } finally {
+    await c.close();
+    await seed(fixture);
+  }
+});
+
+test("MCP Jain ETA boundary and eggetarian exclusions apply to menus and direct writes", async () => {
+  const a = await mcpShopper({ ...p, diet: "jain" });
+  const b = await mcpShopper({
+    ...p,
+    diet: "eggetarian",
+    allergens: ["dairy", "soy"],
+  });
+  try {
+    for (const client of [a, b]) {
+      const q = { restaurant_id: "R901", max_spice_level: 2 };
+      expect((await client.call("get_menu", { ...q, max_eta: 14 })).total).toBe(
+        0,
+      );
+      const menu = await client.call("get_menu", { ...q, max_eta: 15 });
+      expect(menu.items.map((d) => d.dish_id)).toEqual(["D9001"]);
+    }
+    for (const dish_id of ["D9002", "D9004"])
+      await expect(b.call("add_to_cart", { dish_id })).rejects.toThrow(
+        "ALLERGEN_CONFLICT",
+      );
+    expect((await b.call("view_cart", {})).items).toHaveLength(0);
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+test("MCP rechecks venue after discovery and current price and allergens after preview", async () => {
+  const token = await issue();
+  const uid = (await read(token)).body.user_id;
+  expect(uid).toBeTruthy();
+  const c = await connect(token, endpoint);
+  try {
+    const result = await c.call("search_restaurants", { dish_name: "millet" });
+    const dish_id = result.items[0].dishes[0].dish_id;
+    await pool.query("update restaurants set is_open=false where id='R901'");
+    await expect(c.call("add_to_cart", { dish_id })).rejects.toThrow(
+      "RESTAURANT_CLOSED",
+    );
+    await seed(fixture);
+    await c.call("add_to_cart", { dish_id });
+    const { confirmation_id } = await c.call("preview_order", {});
+    for (const [change, error] of [
+      ["price=305", "PRICE_CHANGED"],
+      ["allergens='{peanut}'", "ALLERGEN_CONFLICT"],
+    ]) {
+      await pool.query("update dishes set " + change + " where id='D9001'");
+      await expect(c.call("place_order", { confirmation_id })).rejects.toThrow(
+        error,
+      );
+      await seed(fixture);
+    }
+    expect(
+      (await pool.query("select id from orders where user_id=$1", [uid]))
+        .rowCount,
+    ).toBe(0);
+    expect(
+      (
+        await pool.query(
+          "select consumed_at from order_confirmations where user_id=$1",
+          [uid],
+        )
+      ).rows,
+    ).toEqual([{ consumed_at: null }]);
+  } finally {
+    await c.close();
+    await seed(fixture);
   }
 });
 
