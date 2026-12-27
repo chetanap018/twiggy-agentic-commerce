@@ -1,6 +1,10 @@
 # Project status
 
-## Final readiness
+## December 27 local candidate
+
+The [local verification report](docs/OPTIMIZATION.md) records 113 tests, including all 100 baseline tests. The [separate 120B evaluation](docs/EVALUATIONS.md#deadline-comparison) passed 28/40, with one approved simulated checkout and no observed constraint violations. Mean latency increased. Genuine mixed-language cart editing remains unreliable. Production and hosted CI evidence below refer to the earlier release.
+
+## Published baseline
 
 [Live application](https://twiggy-genie-web-ten.vercel.app) · [API health](https://twiggy-genie-api-black.vercel.app/api/health) · [Streamable HTTP MCP](https://twiggy-genie-api-black.vercel.app/mcp)
 

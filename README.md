@@ -22,7 +22,16 @@ Ask for a vegetarian lunch under ₹700. Pick a dish, then ask for a second serv
 
 ![Genie searches for a vegetarian millet bowl, shows its tool calls and adds a ₹300 dish from Paper Kite to the desktop cart](docs/assets/screenshots/genie-desktop.webp)
 
-<p align="center"><strong>120</strong> restaurants · <strong>3,000</strong> dishes · <strong>6</strong> cities · <strong>14</strong> MCP tools · <strong>100</strong> distinct tests</p>
+<p align="center"><strong>120</strong> restaurants · <strong>3,000</strong> dishes · <strong>6</strong> cities · <strong>14</strong> MCP tools · <strong>113</strong> local tests</p>
+
+## Reviewer test login
+
+1. Open [Twiggy Genie](https://twiggy-genie-web-ten.vercel.app) in a private window and select **New here? Create account**. Each reviewer creates an isolated account. No shared credentials are needed.
+2. Use a unique test email, a new password of 10–128 characters and a fictional address such as `Test street`. Keep Bengaluru, Vegetarian and the ₹500 budget. Select **Create account**.
+3. Select **Sign out**, then **Sign in** with the same credentials. On mobile, open the navigation menu first.
+4. Choose **Browse dishes → Show available dishes**. Add an eligible dish within budget and select **Review order**. Stop at the preview to avoid placing a simulated order.
+
+**Feature status.** Web chat, manual checkout, tracking and the authenticated MCP service are live. Chat depends on free provider quota. The menu path works without inference. See the [verification limits](docs/READINESS.md) and [AI usage log](docs/AI_USAGE.md). External reviewers can use the [evaluation token flow](#evaluators-and-external-clients) without a browser account.
 
 ## From cart to delivery
 
@@ -56,7 +65,7 @@ The settings panel shows the local test endpoint. Use the [production connection
 
 Genie and external MCP clients share one commerce backend. A shopper can narrow a search by diet, allergens, spice, price or delivery estimate and refer to earlier choices when changing the cart. Saved preferences and order history belong to the signed-in shopper.
 
-The web app persists conversations, streams replies and shows tool traces beside the live cart. Dictation fills an editable draft. Playback supports automatic, English and Hindi voice selection where available. Scripted tests cover Hinglish and speech controls. Physical microphone use and broad multilingual reliability remain unverified.
+The web app persists conversations, streams replies and shows tool traces beside the live cart. Dictation fills an editable draft. Playback supports automatic, English and Hindi voice selection where available. A live-model Hinglish probe found an eligible item but failed to add it. Check the visible cart and preview. The model also overstated allergen certainty. Catalogue labels cannot guarantee absence of cross-contact. Speech controls passed scripted browser checks. Physical microphone and speaker testing remains open.
 
 ## Who can authorize an order?
 
@@ -100,22 +109,25 @@ flowchart TD
 
 ## Evaluation results
 
-**23 of 40 tasks passed (57.5%)** in the primary Groq `openai/gpt-oss-120b` run. The denominator includes all three interruptions.
+**Local candidate — 28/40 (70%), up 12.5 percentage points.** Both runs used Groq `openai/gpt-oss-120b` and the same evaluator on all 40 supplied cases. The public deployment has not been updated with this candidate.
 
-| Primary run | Observed result |
-| --- | ---: |
-| Supplied / attempted / completed | 40 / 40 / 37 |
-| Model-backed tasks passed | 18 of 32 |
-| Deterministic clarifications passed | 5 of 5 |
-| Interrupted attempts | 2 stream or service failures, 1 rate limit |
-| MCP calls | 74 total · 1.85 per attempt |
-| Mean / median elapsed time per attempt | 1,759.3 ms / 991 ms |
-| Estimated paid equivalent for reported tokens | $0.05195504 (partial) |
-| Orders placed / cases with observed violations | 0 / 0 |
+| Measure | Published baseline | Local candidate |
+| --- | ---: | ---: |
+| Tasks passed | 23/40 (57.5%) | 28/40 (70%) |
+| Completed / interrupted | 37 / 3 | 38 / 2 |
+| Passing model-backed tasks | 18 of 32 | 23 of 33 |
+| Passing deterministic clarifications | 5 of 5 | 5 of 5 |
+| Previews / confirmed simulated orders | 0 / 0 | 1 / 1 |
+| Cases with observed violations | 0 | 0 |
+| MCP operations / mean per attempt | 74 / 1.85 | 81 / 2.025 |
+| Mean / median elapsed ms | 1,759.3 / 991 | 2,013.4 / 973.5 |
+| Estimated paid equivalent, partial | $0.05195504 | $0.06060998 |
 
-**The primary run placed no orders.** Missing previews and unnecessary questions limited checkout progress. Zero observed violations cannot establish safety across untested paths. A separate [hosted Groq checkout and Inspector demonstration](docs/DEPLOYMENT.md) succeeded outside the evaluation.
+The candidate produced one verified preview and a separate shopper confirmation. Three tasks still failed for missing previews. A provider rate limit cost one previously passing case. Zero observed violations cannot establish safety across untested paths. A separate [hosted Groq checkout and Inspector demonstration](docs/DEPLOYMENT.md) succeeded outside these evaluations.
 
-A separate Groq 20B recovery run completed all three interrupted cases and passed one. Across both runs, 35 distinct cases had model completions. The primary score stays at 23/40. The overlapping Gemini sample placed one order and is reported separately.
+[Before and after, including every changed result](docs/EVALUATIONS.md#deadline-comparison) · [Limitations and verification](docs/OPTIMIZATION.md)
+
+A separate Groq 20B recovery run completed all three interrupted cases and passed one. The original baseline and recovery together had 35 distinct model completions. The primary score stays at 23/40. The overlapping Gemini sample placed one order and is reported separately.
 
 [Per-case results, failures, cost assumptions and reproduction steps](docs/EVALUATIONS.md)
 
@@ -186,7 +198,7 @@ pnpm install --frozen-lockfile
 (umask 077; set -C; cat .env.example > .env)
 ```
 
-Keep an existing `.env` if present. Configure `DATABASE_URL` and a matching direct `MIGRATION_DATABASE_URL`. Follow the [Neon or Docker setup](docs/DEVELOPMENT.md) for TLS, local origins and test isolation.
+The [environment template](.env.example) lists the settings. Keep an existing `.env` if present. Configure `DATABASE_URL` and a matching direct `MIGRATION_DATABASE_URL`. Follow the [Neon or Docker setup](docs/DEVELOPMENT.md) for TLS, local origins and test isolation.
 
 Obtain the v1 archive through authorized competition access and [copy the six private files](docs/DEVELOPMENT.md#official-catalogue) into ignored `data/raw/`. For a **fresh development database** run the following.
 
@@ -211,6 +223,8 @@ pnpm test:integration
 TEST_UPGRADE=1 pnpm test:integration
 pnpm build && pnpm test:browser
 ```
+
+The local candidate passed **113 distinct tests** (21 unit, 91 integration and one browser test). All 91 integration tests also passed against the populated upgrade path. The tests badge above links to the published baseline.
 
 The [verified CI run](https://github.com/chetanap018/twiggy-agentic-commerce/actions/runs/51826308391) covers 19 unit, 80 integration and one browser test. The upgrade rerun counts once.
 

@@ -1,6 +1,12 @@
 # Architecture
 
-Solid paths exist today. Dashed paths are planned.
+## Design trade-offs
+
+- **Shared commerce rules.** REST and MCP use the same transactions. This keeps checkout checks consistent, but a policy regression can affect both clients.
+- **Remote MCP.** Genie exercises the public interface that external clients use. Each turn pays for an authenticated network connection, so a lost write response requires reconciliation before retrying.
+- **Catalogue search.** Scanning the ordered join keeps combined filters easy to inspect at 3,000 dishes. A larger catalogue would require measuring query cost and moving more filtering into indexed queries.
+
+## Service boundaries
 
 ```mermaid
 flowchart LR
@@ -129,7 +135,7 @@ Dictation and on-demand playback use browser speech APIs. Dictation only edits t
 
 ### Provider failure handling
 
-The Google adapter alone owns the retry wrapper. A per-turn budget allows up to two retries of buffered generation requests rejected with HTTP 503. A daily 429 closes a process-local gate through the Pacific day. Provider calls share the turn deadline. No retry wraps an MCP or approval call. Uncertain edits stop generation and trigger a best-effort read of the owner’s cart. The UI refreshes authoritative state after a failure. A validated preview ends model generation and requires separate browser approval. Exact rupee targets live in conversation state, with independent checks on menu candidates and checkout snapshots. See [Day 4 measurements and trade-offs](docs/DAY4.md#publication-review-on-24-december-2026).
+The Google adapter handles Gemini retries separately from the Groq policy described below. A per-turn budget allows up to two retries of buffered generation requests rejected with HTTP 503. A daily 429 closes a process-local gate through the Pacific day. Provider calls share the turn deadline. No retry wraps an MCP or approval call. Uncertain edits stop generation and trigger a best-effort read of the owner’s cart. The UI refreshes authoritative state after a failure. A validated preview ends model generation and requires separate browser approval. Exact rupee targets live in conversation state, with independent checks on menu candidates and checkout snapshots. See [Day 4 measurements and trade-offs](docs/DAY4.md#publication-review-on-24-december-2026).
 
 ## Day 5 deployment design and evidence boundary
 

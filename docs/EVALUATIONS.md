@@ -1,5 +1,7 @@
 # Official evaluation evidence · December 25, 2026
 
+See the [December 27 comparison](#deadline-comparison) for the separate local candidate. The original evidence below is unchanged.
+
 Two separate runs used the supplied v1 catalogue and original IDs in ascending order through HTTP sessions and real loopback MCP. The Groq run is the primary readiness assessment. Gemini is a separate, overlapping sample. Never add their case counts together. Neither the public browser nor Inspector tests count toward these results.
 
 **Groq completion requirement** — 32 distinct cases completed with recorded successful model HTTP responses. 18/32 (56.25%) of these passed the automated task checks. 5 deterministic completions are excluded from both figures. A completed response can fail its task. Cases with a provider error or missing completion stay in the attempted denominator.
@@ -135,3 +137,50 @@ The catalogue screen found one missing named venue across all 40. ID 5 lacked a 
 ### Resume
 
 The original run is frozen. Its source digest differs from the present code. Read the saved aggregates with EVAL_RUN=first pnpm eval:report. Never append current results to that baseline. Use a fresh run name and the same exported settings throughout a new run after verifying free allowance. EVAL_REQUESTS includes retries. Preserve incomplete and failed cases. Record deterministic clarifications separately from genuine model evidence and avoid combining best-of scores. No new live cases were run during pre-commit verification.
+
+## Deadline comparison
+
+The original `groq_paced` results remain the baseline. The local `deadline_120b` candidate uses the same model, data, ordering, timeout (95 seconds), seven steps, 16-tool ceiling, 38-second inter-case pause and scorer. Its source and input digest is `1489a543b6eb858a6c770635c8904c2cb2ca781788baa3494ef594273dffa293`. The candidate has a lower global request ceiling of 80 to reserve free capacity. No recovery run contributes to either score. See the [case diagnosis, selection policy and separate tests](OPTIMIZATION.md).
+
+These are two runs of a nondeterministic model on a known sample. Latency includes service delays and excludes the inter-case pause. Differences cannot be attributed to one code change. The evaluator sends a separate simulated shopper action only when the original consent checks permit it.
+
+**28/40 (70%) versus 23/40 (57.5%), up 12.5 percentage points.** The 75% target was missed. After a 48-second retry instruction at case 28 exceeded the per-wait bound, the runner kept the failure, cooled down and resumed only IDs 29–40 with 27 requests left. Neither a retry nor a recovery score replaced case 28.
+
+| Metric | Original | Candidate | Change |
+| --- | ---: | ---: | ---: |
+| Tasks passed out of 40 | 23 | 28 | +5 |
+| Completed including deterministic | 37 | 38 | +1 |
+| Genuine model completions | 32 | 33 | +1 |
+| Passing model completions | 18 | 23 | +5 |
+| Deterministic completions | 5 | 5 | 0 |
+| Cases with a successful add | 0 | 1 | +1 |
+| Previews presented | 0 | 1 | +1 |
+| Simulated orders after test shopper consent | 0 | 1 | +1 |
+| Primary failure label · missing preview | 3 | 3 | 0 |
+| Primary failure label · extra question | 3 | 1 | -2 |
+| Cases with observed violations | 0 | 0 | 0 |
+| Interrupted attempts | 3 | 2 | -1 |
+| HTTP 429 responses including recovered requests | 4 | 4 | 0 |
+| Provider HTTP attempts | 74 | 76 | +2 |
+| MCP operations | 74 | 81 | +7 |
+| Mean calls per attempt | 1.850 | 2.025 | +0.175 |
+| Mean elapsed ms | 1,759.3 | 2,013.4 | +254.1 |
+| Median elapsed ms | 991.0 | 973.5 | -17.5 |
+| P95 elapsed ms | 6,290 | 8,483 | +2,193 |
+| Known input tokens | 188,279 | 215,825 | +27,546 |
+| Known output tokens | 8,223 | 9,283 | +1,060 |
+| Partial estimated equivalent (USD) | 0.05195504 | 0.06060998 | +0.00865494 |
+| Distinct local tests | 100 | 113 | +13 |
+
+New passes by ID — 1, 7, 9, 13, 27, 35. Lost passes — 28.
+
+| Candidate failure category | IDs |
+| --- | --- |
+| missing preview | 2, 8, 36 |
+| missing clarification | 4 |
+| catalogue mismatch | 5, 15, 20, 29, 34 |
+| stream or service | 6 |
+| extra clarification | 22 |
+| rate limit | 28 |
+
+Only case 1 prepared and placed a cart. It went from a cart read and search to a verified preview followed by one separately authorized simulated placement. The baseline had no such sequence. The missing-preview failure count stayed at three because different cases failed. The other gains were on cases that did not place orders. A single checkout cannot establish general ordering reliability. The longer mean and higher P95 include provider throttling. No raw prompts or credentials are needed to audit these totals.

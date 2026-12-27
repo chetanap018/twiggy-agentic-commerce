@@ -1,9 +1,9 @@
 # Submission draft for human review
 
 - [Public source](https://github.com/chetanap018/twiggy-agentic-commerce)
-- [Live application](https://twiggy-genie-web-ten.vercel.app)
+- [Live application](https://twiggy-genie-web-ten.vercel.app) · [Reviewer test login](../README.md#reviewer-test-login)
 - [API health](https://twiggy-genie-api-black.vercel.app/api/health)
-- [Evaluation token](https://twiggy-genie-api-black.vercel.app/api/eval/token) accepts POST with a JSON shopper profile.
+- [Evaluation token instructions](../README.md#evaluators-and-external-clients) use `POST https://twiggy-genie-api-black.vercel.app/api/eval/token` with a JSON shopper profile.
 - [Public MCP endpoint](https://twiggy-genie-api-black.vercel.app/mcp) accepts authenticated Streamable HTTP. Send a bearer issued for the test shopper. Opening the link in a browser without authentication does not exercise MCP.
 
 ## Three-line description
